@@ -149,6 +149,7 @@ class HelpModal(ModalScreen[None]):
                 ("Enter", "Open version picker for highlighted package"),
                 ("/", "Filter dependencies"),
                 ("A", "Audit installed packages for vulnerabilities (OSV.dev)"),
+                ("t", "Show dependency tree (Required By / Depends On)"),
                 ("d", "Declare UNDECLARED package in manifest"),
                 ("i", "Install highlighted (or custom) package"),
                 ("u", "Upgrade highlighted package"),

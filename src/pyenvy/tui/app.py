@@ -36,6 +36,7 @@ from pyenvy.tui.widgets.env_panel import EnvPanel
 from pyenvy.tui.widgets.footer_bar import FooterBar
 from pyenvy.tui.widgets.header_bar import HeaderBar
 from pyenvy.tui.widgets.python_panel import PythonPanel
+from pyenvy.tui.widgets.tree_modal import DependencyTreeModal
 from pyenvy.tui.widgets.version_modal import PackageVersionModal
 
 
@@ -67,6 +68,7 @@ class PyenvyApp(App[None]):
         Binding("u", "upgrade_selected_pkg", "Upgrade", show=False),
         Binding("x", "uninstall_selected_pkg", "Uninstall", show=False),
         Binding("s", "sync_missing_pkgs", "Sync Missing", show=False),
+        Binding("t", "open_dep_tree", "Dependency Tree", show=False),
     ]
 
     _PANEL_ORDER = ("env-panel", "python-panel", "deps-panel")
@@ -264,10 +266,20 @@ class PyenvyApp(App[None]):
         self.query_one("#footer-bar", FooterBar).set_context(panel_id)
 
     def action_next_panel(self) -> None:
+        if isinstance(self.screen, DependencyTreeModal):
+            self.screen.action_toggle_view()
+            return
+        if len(self.screen_stack) > 1:
+            return
         self._active_panel_idx = (self._active_panel_idx + 1) % len(self._PANEL_ORDER)
         self.action_focus_panel(self._PANEL_ORDER[self._active_panel_idx])
 
     def action_prev_panel(self) -> None:
+        if isinstance(self.screen, DependencyTreeModal):
+            self.screen.action_toggle_view()
+            return
+        if len(self.screen_stack) > 1:
+            return
         self._active_panel_idx = (self._active_panel_idx - 1) % len(self._PANEL_ORDER)
         self.action_focus_panel(self._PANEL_ORDER[self._active_panel_idx])
 
@@ -597,3 +609,19 @@ class PyenvyApp(App[None]):
             self.notify("No uninstalled MISSING packages to sync.")
             return
         self._run_pip_install(py_exe, missing, upgrade=False)
+
+    def action_open_dep_tree(self) -> None:
+        if self.active_panel_id != "deps-panel":
+            return
+        dep = self.query_one("#deps-panel", DepsPanel).get_highlighted_dependency()
+        if dep is None:
+            return
+        if not dep.installed_version:
+            msg = f"Cannot inspect dependency tree: {dep.display_name} is not installed."
+            self._log(f"[info] {msg}")
+            self.notify(msg, severity="warning")
+            return
+        py_exe = self._require_target_python()
+        if py_exe is None:
+            return
+        self.push_screen(DependencyTreeModal(dep, py_exe))

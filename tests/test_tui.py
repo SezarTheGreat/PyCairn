@@ -352,3 +352,114 @@ async def test_tui_python_panel_marks_current_env_version(
         assert "(cpython)" not in rendered_1
         assert "(pypy)" in rendered_2
 
+
+@pytest.mark.asyncio
+async def test_tui_dep_tree_modal_toggle_and_close(tmp_path: Path, monkeypatch) -> None:
+    from conftest import create_fake_venv
+    from pyenvy.core.dep_tree import build_dependency_graph
+    from pyenvy.core.models import (
+        DependencyRecord,
+        DependencyStatus,
+        EnvInfo,
+        EnvKind,
+        ProjectSnapshot,
+    )
+    from pyenvy.tui.widgets.tree_modal import DependencyTreeModal
+
+    py_exe = create_fake_venv(tmp_path / ".venv", version="3.12.4", uv=True)
+    active_env = EnvInfo(
+        name=".venv",
+        path=tmp_path / ".venv",
+        python_executable=py_exe,
+        python_version="3.12.4",
+        kind=EnvKind.UV,
+        is_active=True,
+    )
+    snapshot = ProjectSnapshot(
+        project_root=tmp_path,
+        environments=[active_env],
+        active_env=active_env,
+        dependencies=[
+            DependencyRecord(
+                name="rich",
+                display_name="rich",
+                status=DependencyStatus.SYNCED,
+                declared_spec=">=13.0",
+                installed_version="15.0.0",
+                imported_as=["rich"],
+            )
+        ],
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+    graph = build_dependency_graph(
+        {
+            "textual": {"name": "textual", "version": "8.2.8", "requires": ["rich>=13.0"]},
+            "rich": {"name": "rich", "version": "15.0.0", "requires": ["pygments>=2.14"]},
+            "pygments": {"name": "pygments", "version": "2.21.1", "requires": []},
+        }
+    )
+
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyenvy.tui.widgets.tree_modal.load_dependency_graph", lambda _: graph)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        await pilot.press("3")
+        await pilot.press("t")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        assert len(app.screen_stack) == 2
+        modal = app.screen
+        assert isinstance(modal, DependencyTreeModal)
+        assert modal.mode == "reverse"
+        rev_children = [str(c.label) for c in modal.tree_widget.root.children]
+        assert any("textual" in label for label in rev_children)
+
+        # Toggle to Depends On via Tab
+        await pilot.press("tab")
+        await pilot.pause()
+        assert modal.mode == "forward"
+        fwd_children = [str(c.label) for c in modal.tree_widget.root.children]
+        assert any("pygments" in label for label in fwd_children)
+
+        # Close cleanly on Esc
+        await pilot.press("escape")
+        await pilot.pause()
+        assert len(app.screen_stack) == 1
+
+
+@pytest.mark.asyncio
+async def test_tui_dep_tree_missing_pkg_shows_warning(tmp_path: Path, monkeypatch) -> None:
+    from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+
+    snapshot = ProjectSnapshot(
+        project_root=tmp_path,
+        dependencies=[
+            DependencyRecord(
+                name="opencv-python",
+                display_name="opencv-python",
+                status=DependencyStatus.MISSING,
+                installed_version=None,
+                imported_as=["cv2"],
+            )
+        ],
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        await pilot.press("3")
+        await pilot.press("t")
+        await pilot.pause()
+        assert len(app.screen_stack) == 1
+

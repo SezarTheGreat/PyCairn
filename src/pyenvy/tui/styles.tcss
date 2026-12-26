@@ -216,3 +216,30 @@ ModalScreen {
 #version-modal-footer {
     height: 1;
 }
+
+#tree-modal-dialog {
+    width: 82;
+    height: 30;
+    max-height: 92%;
+}
+
+#tree-mode-tabs {
+    height: 1;
+    margin-bottom: 1;
+}
+
+#tree-status {
+    height: 1;
+    margin-bottom: 0;
+}
+
+#dep-tree {
+    height: 1fr;
+    border: round $primary-darken-2;
+    margin: 1 0;
+    background: transparent;
+}
+
+#tree-modal-footer {
+    height: 1;
+}

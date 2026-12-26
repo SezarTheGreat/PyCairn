@@ -36,6 +36,7 @@ class FooterBar(Static):
                 ("Enter", "versions"),
                 ("/", "filter"),
                 ("A", "audit"),
+                ("t", "tree"),
                 ("d", "declare"),
                 ("i", "install"),
                 ("u", "upgrade"),
