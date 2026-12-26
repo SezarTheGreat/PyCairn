@@ -25,6 +25,12 @@ def create_fake_venv(venv_dir: Path, version: str = "3.12.4", uv: bool = True) -
     return py_exe
 
 
+@pytest.fixture(autouse=True)
+def _disable_live_outdated_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent TUI tests from making real PyPI requests unless explicitly overridden."""
+    monkeypatch.setattr("pyenvy.tui.app.check_outdated_packages", lambda pkgs, **kw: {})
+
+
 @pytest.fixture
 def sample_project(tmp_path: Path) -> Path:
     """Create a sample Python project with src layout, pyproject.toml, and requirements.txt."""

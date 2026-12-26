@@ -463,3 +463,80 @@ async def test_tui_dep_tree_missing_pkg_shows_warning(tmp_path: Path, monkeypatc
         await pilot.pause()
         assert len(app.screen_stack) == 1
 
+
+@pytest.mark.asyncio
+async def test_tui_outdated_indicator_appears_and_clears_on_upgrade(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+    from pyenvy.tui.widgets.deps_panel import DepsPanel
+
+    current_version = {"requests": "2.31.0"}
+    check_calls: list[dict[str, str]] = []
+
+    def fake_snapshot(**kwargs) -> ProjectSnapshot:
+        return ProjectSnapshot(
+            project_root=tmp_path,
+            dependencies=[
+                DependencyRecord(
+                    name="requests",
+                    display_name="requests",
+                    status=DependencyStatus.SYNCED,
+                    declared_spec=">=2.31.0",
+                    installed_version=current_version["requests"],
+                    imported_as=["requests"],
+                ),
+                DependencyRecord(
+                    name="rich",
+                    display_name="rich",
+                    status=DependencyStatus.SYNCED,
+                    declared_spec=">=13.0",
+                    installed_version="15.0.0",
+                    imported_as=["rich"],
+                ),
+            ],
+            uv_available=True,
+            uv_version="uv 0.11.32",
+        )
+
+    def fake_check_outdated(pkgs: dict[str, str], max_workers: int = 4) -> dict[str, str]:
+        check_calls.append(dict(pkgs))
+        return {k: "2.32.4" for k, v in pkgs.items() if k == "requests" and v == "2.31.0"}
+
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", fake_snapshot)
+    monkeypatch.setattr("pyenvy.tui.app.check_outdated_packages", fake_check_outdated)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        # Wait for snapshot worker + follow-up outdated worker
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        deps_panel = app.query_one("#deps-panel", DepsPanel)
+        assert "1 outdated" in str(deps_panel.border_title)
+        row_0_installed = str(deps_panel.table.get_row_at(0)[3])
+        row_1_installed = str(deps_panel.table.get_row_at(1)[3])
+        assert "2.31.0 ↑ 2.32.4" in row_0_installed
+        assert "↑" not in row_1_installed
+        assert len(check_calls) == 1
+
+        # Same-version snapshot refresh preserves badge without re-querying PyPI
+        app.refresh_snapshot()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert "1 outdated" in str(deps_panel.border_title)
+        assert len(check_calls) == 1
+
+        # Upgrading package invalidates old badge and checks new version
+        current_version["requests"] = "2.32.4"
+        app.refresh_snapshot()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert "outdated" not in str(deps_panel.border_title)
+        assert "↑" not in str(deps_panel.table.get_row_at(0)[3])
+        assert len(check_calls) == 2
+        assert check_calls[1] == {"requests": "2.32.4"}

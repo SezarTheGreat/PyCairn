@@ -111,6 +111,7 @@ class DependencyRecord:
     imported_in: list[Path] = field(default_factory=list)
     note: str | None = None
     vulnerabilities: list[VulnerabilityInfo] = field(default_factory=list)
+    latest_version: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return _serialize_value(asdict(self))

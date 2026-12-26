@@ -6,6 +6,7 @@ import asyncio
 import json
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
 from packaging.utils import canonicalize_name
@@ -122,3 +123,62 @@ async def fetch_package_versions(
         include_prereleases,
         timeout,
     )
+
+
+def get_latest_stable_version(
+    package_name: str,
+    timeout: float = 5.0,
+) -> str | None:
+    """Return the newest non-prerelease, non-yanked PyPI version, or None on error."""
+    result = fetch_package_versions_sync(
+        package_name,
+        include_prereleases=False,
+        timeout=timeout,
+    )
+    if result.error or not result.versions:
+        return None
+    return result.versions[0]
+
+
+def check_outdated_packages(
+    packages: dict[str, str],
+    max_workers: int = 4,
+    timeout: float = 5.0,
+) -> dict[str, str]:
+    """Check installed {package_name: version} pairs against PyPI concurrently.
+
+    Returns {package_name: latest_stable_version} for outdated packages only.
+    Invalid versions and network/HTTP errors are skipped silently.
+    """
+    candidates: list[tuple[str, Version]] = []
+    for name, installed_raw in packages.items():
+        if not name or not installed_raw:
+            continue
+        try:
+            installed_ver = Version(installed_raw.strip())
+        except InvalidVersion:
+            continue
+        candidates.append((name, installed_ver))
+
+    if not candidates:
+        return {}
+
+    outdated: dict[str, str] = {}
+    worker_count = min(max_workers, len(candidates))
+    with ThreadPoolExecutor(max_workers=worker_count) as pool:
+        future_map = {
+            pool.submit(get_latest_stable_version, name, timeout): (name, installed_ver)
+            for name, installed_ver in candidates
+        }
+        for future in as_completed(future_map):
+            name, installed_ver = future_map[future]
+            try:
+                latest_raw = future.result()
+                if not latest_raw:
+                    continue
+                if Version(latest_raw) > installed_ver:
+                    outdated[name] = latest_raw
+            except Exception:
+                continue
+
+    return outdated

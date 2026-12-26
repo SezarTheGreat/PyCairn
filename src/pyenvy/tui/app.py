@@ -25,6 +25,7 @@ from pyenvy.core.env_manager import (
     uninstall_packages,
 )
 from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot, VulnerabilityInfo
+from pyenvy.core.pypi_client import check_outdated_packages
 from pyenvy.core.snapshot import build_snapshot
 from pyenvy.core.vuln_auditor import audit_installed_packages
 from pyenvy.core.watcher import watch_project
@@ -86,6 +87,7 @@ class PyenvyApp(App[None]):
         self._watch_stop: asyncio.Event | None = None
         self._original_terminal_title: str | None = None
         self._audit_cache: dict[tuple[str, str], list[VulnerabilityInfo]] = {}
+        self._outdated_cache: dict[tuple[str, str], str | None] = {}
 
     def compose(self) -> ComposeResult:
         yield HeaderBar(id="header-bar")
@@ -125,7 +127,7 @@ class PyenvyApp(App[None]):
     def _log(self, line: str) -> None:
         self.command_log.write_line(line)
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="snapshot")
     def refresh_snapshot(self) -> None:
         """Run full project inspection in a background worker thread."""
         self.call_from_thread(self._set_busy, True)
@@ -136,7 +138,7 @@ class PyenvyApp(App[None]):
         )
         self.call_from_thread(self._apply_snapshot, snapshot)
 
-    @work(exclusive=True)
+    @work(exclusive=True, group="watcher")
     async def _start_watcher(self) -> None:
         self._watch_stop = asyncio.Event()
         self._watching = True
@@ -165,6 +167,13 @@ class PyenvyApp(App[None]):
             else:
                 dep.vulnerabilities = []
 
+    def _overlay_outdated_results(self, deps: list[DependencyRecord]) -> None:
+        for dep in deps:
+            if dep.installed_version:
+                dep.latest_version = self._outdated_cache.get((dep.name, dep.installed_version))
+            else:
+                dep.latest_version = None
+
     def _apply_snapshot(self, snapshot: ProjectSnapshot) -> None:
         self.snapshot = snapshot
         if snapshot.active_env:
@@ -174,6 +183,7 @@ class PyenvyApp(App[None]):
             self.title = f"PyEnvy - {snapshot.project_root.name}"
         set_terminal_title(self.title, getattr(self, "_driver", None))
         self._overlay_audit_results(snapshot.dependencies)
+        self._overlay_outdated_results(snapshot.dependencies)
 
         self.query_one("#header-bar", HeaderBar).update_from_snapshot(
             snapshot, watching=self._watching, busy=False
@@ -191,6 +201,33 @@ class PyenvyApp(App[None]):
             snapshot.dependencies
         )
 
+        unchecked = {
+            dep.name: dep.installed_version
+            for dep in snapshot.dependencies
+            if dep.installed_version
+            and (dep.name, dep.installed_version) not in self._outdated_cache
+        }
+        if unchecked:
+            self._run_outdated_check(unchecked)
+
+    @work(thread=True, exclusive=True, group="outdated")
+    def _run_outdated_check(self, unchecked: dict[str, str]) -> None:
+        outdated = check_outdated_packages(unchecked, max_workers=4)
+        self.call_from_thread(self._apply_outdated_results, unchecked, outdated)
+
+    def _apply_outdated_results(
+        self,
+        checked: dict[str, str],
+        outdated: dict[str, str],
+    ) -> None:
+        for name, installed_ver in checked.items():
+            self._outdated_cache[(name, installed_ver)] = outdated.get(name)
+        if self.snapshot is not None:
+            self._overlay_outdated_results(self.snapshot.dependencies)
+            self.query_one("#deps-panel", DepsPanel).update_dependencies(
+                self.snapshot.dependencies
+            )
+
     def action_audit_vulnerabilities(self) -> None:
         if self.snapshot is None:
             self.notify("Project snapshot not ready yet.", severity="warning")
@@ -205,7 +242,7 @@ class PyenvyApp(App[None]):
             return
         self._run_vuln_audit(targets)
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="audit")
     def _run_vuln_audit(self, targets: list[tuple[str, str]]) -> None:
         self.call_from_thread(self.command_log.show)
         self.call_from_thread(
