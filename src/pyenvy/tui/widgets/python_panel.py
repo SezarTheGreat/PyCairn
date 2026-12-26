@@ -22,9 +22,11 @@ class PythonVersionItem(ListItem):
         text.append(pv.version, style="bold white" if pv.installed else "dim")
         text.append(f" ({pv.implementation})", style="dim")
         if pv.managed_by_uv:
-            text.append(" [uv]", style="cyan")
-        elif not pv.installed:
-            text.append(" [available]", style="dim yellow")
+            text.append(" [uv] [installed]", style="cyan")
+        elif pv.installed:
+            text.append(" [installed]", style="green")
+        else:
+            text.append(" [downloadable]", style="dim yellow")
         super().__init__(Label(text))
 
 

@@ -66,9 +66,10 @@ class DepsPanel(Static):
         self._all_deps = deps
         synced = sum(1 for d in deps if d.status == DependencyStatus.SYNCED)
         missing = sum(1 for d in deps if d.status == DependencyStatus.MISSING)
+        undeclared = sum(1 for d in deps if d.status == DependencyStatus.UNDECLARED)
         unused = sum(1 for d in deps if d.status == DependencyStatus.UNUSED)
         self.border_title = (
-            f"[3] Dependencies ({synced} synced, {missing} missing, {unused} unused)"
+            f"[3] Dependencies ({synced} synced, {missing} missing, {undeclared} undeclared, {unused} unused)"
         )
         self._render_rows()
 
@@ -88,7 +89,8 @@ class DepsPanel(Static):
         status_styles = {
             DependencyStatus.SYNCED: "bold green",
             DependencyStatus.MISSING: "bold red",
-            DependencyStatus.UNUSED: "bold yellow",
+            DependencyStatus.UNDECLARED: "bold dark_orange",
+            DependencyStatus.UNUSED: "dim yellow",
         }
 
         for dep in self._visible_deps:

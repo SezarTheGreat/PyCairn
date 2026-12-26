@@ -11,6 +11,7 @@ from pyenvy.core.env_detector import detect_environments
 from pyenvy.core.models import EnvInfo, ProjectSnapshot
 from pyenvy.core.pkg_inspector import (
     EnvPackageProbe,
+    has_dependency_manifest,
     parse_declared_dependencies,
     probe_environment_packages,
     reconcile_dependencies,
@@ -60,7 +61,11 @@ def build_snapshot(
             pass
 
     dependencies = reconcile_dependencies(
-        declared, probe, scan_result, self_pkg_name=self_pkg_name
+        declared,
+        probe,
+        scan_result,
+        self_pkg_name=self_pkg_name,
+        has_manifest=has_dependency_manifest(root),
     )
 
     return ProjectSnapshot(

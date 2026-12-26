@@ -218,14 +218,25 @@ def _resolve_import_to_dists(
     return [norm]
 
 
+def has_dependency_manifest(project_root: Path) -> bool:
+    """Return True if the project has a pyproject.toml or requirements*.txt manifest."""
+    if (project_root / "pyproject.toml").is_file():
+        return True
+    return any(
+        (project_root / req_name).is_file()
+        for req_name in ("requirements.txt", "requirements-dev.txt", "dev-requirements.txt")
+    )
+
+
 def reconcile_dependencies(
     declared: dict[str, DeclaredDep],
     probe: EnvPackageProbe,
     scan_result: AstScanResult,
     self_pkg_name: str | None = None,
+    has_manifest: bool | None = None,
 ) -> list[DependencyRecord]:
     """Reconcile declared, installed, and AST-imported dependencies."""
-    has_manifest = bool(declared)
+    manifest_present = bool(declared) if has_manifest is None else has_manifest
     self_norm = canonicalize_name(self_pkg_name) if self_pkg_name else None
 
     # Map canonical package name -> imported module names and source files
@@ -272,13 +283,13 @@ def reconcile_dependencies(
         elif is_declared and not is_installed:
             status = DependencyStatus.MISSING
             note = "declared, not installed"
-        elif is_imported and is_installed and has_manifest and not is_declared:
-            status = DependencyStatus.MISSING
-            note = "undeclared import"
+        elif is_imported and is_installed and manifest_present and not is_declared:
+            status = DependencyStatus.UNDECLARED
+            note = "imported & installed, not in manifest"
         elif is_declared and is_installed and is_imported:
             status = DependencyStatus.SYNCED
             note = None
-        elif is_imported and is_installed and not has_manifest:
+        elif is_imported and is_installed and not manifest_present:
             status = DependencyStatus.SYNCED
             note = "no manifest found"
         elif is_declared and is_installed and not is_imported:
@@ -302,11 +313,12 @@ def reconcile_dependencies(
             )
         )
 
-    # Order: MISSING first, then UNUSED, then SYNCED, alphabetically within each group
+    # Order: MISSING first, then UNDECLARED, then UNUSED, then SYNCED
     priority = {
         DependencyStatus.MISSING: 0,
-        DependencyStatus.UNUSED: 1,
-        DependencyStatus.SYNCED: 2,
+        DependencyStatus.UNDECLARED: 1,
+        DependencyStatus.UNUSED: 2,
+        DependencyStatus.SYNCED: 3,
     }
     records.sort(key=lambda r: (priority[r.status], r.display_name.lower()))
     return records

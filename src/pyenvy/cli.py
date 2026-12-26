@@ -125,6 +125,7 @@ def inspect(
     status_styles = {
         DependencyStatus.SYNCED: "green",
         DependencyStatus.MISSING: "red",
+        DependencyStatus.UNDECLARED: "dark_orange",
         DependencyStatus.UNUSED: "yellow",
     }
     for dep in snapshot.dependencies:

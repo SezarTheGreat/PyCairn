@@ -9,6 +9,7 @@ from pyenvy.core.models import DependencyStatus
 from pyenvy.core.pkg_inspector import (
     EnvPackageProbe,
     InstalledDist,
+    has_dependency_manifest,
     parse_declared_dependencies,
     reconcile_dependencies,
 )
@@ -45,7 +46,12 @@ def test_reconcile_synced_missing_unused(sample_project: Path) -> None:
         transitive_deps={"urllib3"},
     )
 
-    records = reconcile_dependencies(declared, probe, scan_result)
+    records = reconcile_dependencies(
+        declared,
+        probe,
+        scan_result,
+        has_manifest=has_dependency_manifest(sample_project),
+    )
     by_name = {r.name: r for r in records}
 
     # PyYAML: declared, installed, imported as yaml -> SYNCED
@@ -56,12 +62,38 @@ def test_reconcile_synced_missing_unused(sample_project: Path) -> None:
     assert by_name["opencv-python"].status == DependencyStatus.MISSING
     assert by_name["opencv-python"].note == "imported, not installed"
 
-    # httpx: imported and installed, but not declared in pyproject.toml -> MISSING (undeclared)
-    assert by_name["httpx"].status == DependencyStatus.MISSING
-    assert by_name["httpx"].note == "undeclared import"
+    # httpx: imported and installed, but not declared in pyproject.toml -> UNDECLARED
+    assert by_name["httpx"].status == DependencyStatus.UNDECLARED
+    assert by_name["httpx"].note == "imported & installed, not in manifest"
 
     # requests: declared and installed, but never imported -> UNUSED
     assert by_name["requests"].status == DependencyStatus.UNUSED
 
     # urllib3: transitive dep of requests, should not pollute UNUSED
     assert "urllib3" not in by_name
+
+
+def test_reconcile_pil_pillow_undeclared(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("import PIL\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\nversion = "0.1.0"\ndependencies = []\n',
+        encoding="utf-8",
+    )
+    declared = parse_declared_dependencies(tmp_path)
+    scan_result = scan_project_imports(tmp_path)
+    probe = EnvPackageProbe(
+        python_version="3.13.0",
+        distributions={"pillow": InstalledDist(name="pillow", version="13.0.0")},
+        packages_distributions={"PIL": ["pillow"]},
+    )
+
+    records = reconcile_dependencies(
+        declared,
+        probe,
+        scan_result,
+        has_manifest=has_dependency_manifest(tmp_path),
+    )
+    by_name = {r.name: r for r in records}
+    assert by_name["pillow"].status == DependencyStatus.UNDECLARED
+    assert by_name["pillow"].installed_version == "13.0.0"
+    assert by_name["pillow"].imported_as == ["PIL"]

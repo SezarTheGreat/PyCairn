@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from textual.app import ComposeResult
-from textual.containers import Horizontal, Vertical
+from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Label, Static
 
@@ -114,34 +114,57 @@ class HelpModal(ModalScreen[None]):
 
     BINDINGS = [("escape", "dismiss", "Close"), ("q", "dismiss", "Close"), ("?", "dismiss", "Close")]
 
+    _SECTIONS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+        (
+            "Global Navigation",
+            (
+                ("Tab / Shift+Tab", "Cycle panels"),
+                ("1 / 2 / 3", "Jump to Environments / Python / Dependencies"),
+                ("j / k or ↑ / ↓", "Move cursor"),
+                ("r", "Refresh project snapshot"),
+                ("l", "Toggle command log"),
+                ("q", "Quit"),
+            ),
+        ),
+        (
+            "[1] Environments",
+            (
+                ("Enter", "Inspect selected environment"),
+                ("n", "Create new virtual environment (uv venv)"),
+                ("d", "Delete selected virtual environment"),
+                ("a", "Open activated subshell"),
+                ("c", "Copy activation command"),
+            ),
+        ),
+        (
+            "[2] Python Versions",
+            (
+                ("i", "Install highlighted Python version (uv python install)"),
+                ("p", "Toggle showing downloadable Python versions"),
+            ),
+        ),
+        (
+            "[3] Dependencies",
+            (
+                ("/", "Filter dependencies"),
+                ("i", "Install highlighted (or custom) package"),
+                ("u", "Upgrade highlighted package"),
+                ("x", "Uninstall highlighted package"),
+                ("s", "Install all MISSING packages"),
+            ),
+        ),
+    )
+
     def compose(self) -> ComposeResult:
-        help_text = (
-            "[bold cyan]Global Navigation[/]\n"
-            "  Tab / Shift+Tab  Cycle panels\n"
-            "  1 / 2 / 3        Jump to Environments / Python / Dependencies\n"
-            "  j / k or ↑ / ↓   Move cursor\n"
-            "  r                Refresh project snapshot\n"
-            "  l                Toggle command log\n"
-            "  q                Quit\n\n"
-            "[bold cyan][1] Environments[/]\n"
-            "  Enter            Inspect selected environment\n"
-            "  n                Create new virtual environment (uv venv)\n"
-            "  d                Delete selected virtual environment\n"
-            "  a                Open activated subshell\n"
-            "  c                Copy activation command\n\n"
-            "[bold cyan][2] Python Versions[/]\n"
-            "  i                Install highlighted Python version (uv python install)\n"
-            "  p                Toggle showing downloadable Python versions\n\n"
-            "[bold cyan][3] Dependencies[/]\n"
-            "  /                Filter dependencies\n"
-            "  i                Install highlighted (or custom) package\n"
-            "  u                Upgrade highlighted package\n"
-            "  x                Uninstall highlighted package\n"
-            "  s                Install all MISSING packages\n"
-        )
         with Vertical(classes="modal-dialog"):
             yield Label("pyenvy Keybindings", classes="modal-title")
-            yield Static(help_text)
+            with VerticalScroll():
+                for section_title, bindings in self._SECTIONS:
+                    yield Static(section_title, classes="help-section")
+                    with Grid(classes="help-grid"):
+                        for key, desc in bindings:
+                            yield Static(key, classes="help-key")
+                            yield Static(desc, classes="help-desc")
             with Horizontal(classes="modal-buttons"):
                 yield Button("Close", variant="primary", id="close-btn")
 

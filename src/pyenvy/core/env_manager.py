@@ -68,11 +68,14 @@ async def create_venv(
     project_root: Path,
     venv_name: str = ".venv",
     python_version: str | None = None,
+    clear: bool = False,
     on_output: OutputCallback | None = None,
 ) -> CommandResult:
     """Create a new virtual environment with `uv venv`."""
     target = project_root / venv_name
     args = ["venv", str(target)]
+    if clear:
+        args.append("--clear")
     if python_version:
         args.extend(["--python", python_version])
     return await run_uv_command(args, cwd=project_root, on_output=on_output)
@@ -139,8 +142,8 @@ async def uninstall_packages(
 def get_activate_command(venv_path: Path) -> str:
     """Return the OS-appropriate shell activation command for a venv."""
     if os.name == "nt":
-        return f"{venv_path / 'Scripts' / 'Activate.ps1'}"
-    return f"source {venv_path / 'bin' / 'activate'}"
+        return f'& "{venv_path / "Scripts" / "Activate.ps1"}"'
+    return f'source "{venv_path / "bin" / "activate"}"'
 
 
 def build_activated_subshell_env(venv_path: Path) -> dict[str, str]:
@@ -151,6 +154,19 @@ def build_activated_subshell_env(venv_path: Path) -> dict[str, str]:
     env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
     env.pop("PYTHONHOME", None)
     return env
+
+
+def get_activated_subshell_command(venv_path: Path) -> list[str]:
+    """Return an interactive shell command that activates venv_path on startup."""
+    if os.name == "nt":
+        ps1 = venv_path / "Scripts" / "Activate.ps1"
+        if pwsh := shutil.which("pwsh"):
+            return [pwsh, "-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command", f"& '{ps1}'"]
+        if ps := shutil.which("powershell"):
+            return [ps, "-NoLogo", "-NoExit", "-ExecutionPolicy", "Bypass", "-Command", f"& '{ps1}'"]
+        bat = venv_path / "Scripts" / "activate.bat"
+        return [os.environ.get("COMSPEC", "cmd.exe"), "/K", str(bat)]
+    return [os.environ.get("SHELL", "/bin/bash"), "-i"]
 
 
 def get_subshell_executable() -> list[str]:

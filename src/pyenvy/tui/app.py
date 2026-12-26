@@ -16,7 +16,7 @@ from pyenvy.core.env_manager import (
     create_venv,
     delete_venv,
     get_activate_command,
-    get_subshell_executable,
+    get_activated_subshell_command,
     install_packages,
     install_python_version,
     uninstall_packages,
@@ -227,19 +227,38 @@ class PyenvyApp(App[None]):
         default_py = pv.version if pv else ""
 
         def _on_submit(result: tuple[str, str] | None) -> None:
-            if result is not None:
-                name, py_ver = result
-                self._run_create_venv(name, py_ver or None)
+            if result is None:
+                return
+            name, py_ver = result
+            target_dir = self.project_root / name
+            if target_dir.exists():
+                def _on_overwrite(confirmed: bool) -> None:
+                    if confirmed:
+                        self._run_create_venv(name, py_ver or None, clear=True)
+                    else:
+                        self.action_new_venv()
+
+                self.push_screen(
+                    ConfirmModal(
+                        "Virtual Environment Exists",
+                        f"[bold]{name}[/] already exists.\nOverwrite it (--clear) or cancel to choose another name?",
+                        confirm_label="Overwrite",
+                    ),
+                    _on_overwrite,
+                )
+            else:
+                self._run_create_venv(name, py_ver or None, clear=False)
 
         self.push_screen(CreateVenvModal(default_python=default_py), _on_submit)
 
     @work
-    async def _run_create_venv(self, name: str, py_ver: str | None) -> None:
+    async def _run_create_venv(self, name: str, py_ver: str | None, clear: bool = False) -> None:
         self.command_log.show()
         res = await create_venv(
             self.project_root,
             venv_name=name,
             python_version=py_ver,
+            clear=clear,
             on_output=self._log,
         )
         if res.returncode == 0:
@@ -289,7 +308,7 @@ class PyenvyApp(App[None]):
             return
 
         sub_env = build_activated_subshell_env(env.path)
-        shell_cmd = get_subshell_executable()
+        shell_cmd = get_activated_subshell_command(env.path)
         shell_name = Path(shell_cmd[0]).stem
         with self.suspend():
             set_terminal_title(f"{env.name} ({shell_name})")
@@ -312,6 +331,9 @@ class PyenvyApp(App[None]):
         if self.active_panel_id == "python-panel":
             pv = self.query_one("#python-panel", PythonPanel).get_highlighted_version()
             if pv:
+                if pv.installed:
+                    self.notify(f"Python {pv.version} is already installed.")
+                    return
                 self._run_install_python(pv.version)
             return
 

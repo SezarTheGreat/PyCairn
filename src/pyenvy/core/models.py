@@ -23,6 +23,7 @@ class DependencyStatus(str, Enum):
 
     SYNCED = "SYNCED"
     MISSING = "MISSING"
+    UNDECLARED = "UNDECLARED"
     UNUSED = "UNUSED"
 
 

@@ -54,3 +54,16 @@ async def test_tui_sets_and_restores_terminal_title(sample_project: Path, monkey
         assert "pyenvy - .venv" in recorded_titles
 
     assert recorded_titles[-1] == "Windows PowerShell"
+
+
+@pytest.mark.asyncio
+async def test_help_modal_opens_and_closes(sample_project: Path) -> None:
+    app = PyenvyApp(project_root=sample_project, enable_watcher=False)
+    async with app.run_test(size=(100, 35)) as pilot:
+        await pilot.pause()
+        await pilot.press("question_mark")
+        await pilot.pause()
+        assert len(app.screen_stack) == 2
+        await pilot.press("escape")
+        await pilot.pause()
+        assert len(app.screen_stack) == 1

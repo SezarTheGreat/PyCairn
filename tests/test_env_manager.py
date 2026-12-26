@@ -11,17 +11,24 @@ from pyenvy.core.env_manager import (
     build_activated_subshell_env,
     delete_venv,
     get_activate_command,
+    get_activated_subshell_command,
     run_uv_command,
 )
 
 
 def test_activate_command_and_subshell_env(tmp_path: Path) -> None:
-    venv_dir = tmp_path / ".venv"
+    venv_dir = tmp_path / "path with spaces" / ".venv"
     cmd = get_activate_command(venv_dir)
     if os.name == "nt":
+        assert cmd.startswith('& "')
         assert "Activate.ps1" in cmd
     else:
-        assert "source " in cmd
+        assert cmd.startswith('source "')
+
+    sub_cmd = get_activated_subshell_command(venv_dir)
+    if os.name == "nt" and ("pwsh" in sub_cmd[0].lower() or "powershell" in sub_cmd[0].lower()):
+        assert "-NoExit" in sub_cmd
+        assert "Activate.ps1" in sub_cmd[-1]
 
     sub_env = build_activated_subshell_env(venv_dir)
     assert sub_env["VIRTUAL_ENV"] == str(venv_dir)
