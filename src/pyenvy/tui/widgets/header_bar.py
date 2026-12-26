@@ -18,7 +18,7 @@ class HeaderBar(Static):
         busy: bool = False,
     ) -> None:
         text = Text()
-        text.append(" pyenvy ", style="bold black on cyan")
+        text.append(" PyEnvy ", style="bold black on cyan")
         text.append(f" {snapshot.project_root.name} ", style="bold white")
 
         if snapshot.active_env:

@@ -16,7 +16,7 @@ async def test_tui_mounts_and_switches_panels(sample_project: Path) -> None:
     async with app.run_test() as pilot:
         await pilot.pause()
         assert app.active_panel_id == "env-panel"
-        assert app.title.startswith("pyenvy - ")
+        assert app.title.startswith("PyEnvy - ")
 
         await pilot.press("tab")
         assert app.active_panel_id == "python-panel"
@@ -51,7 +51,7 @@ async def test_tui_sets_and_restores_terminal_title(sample_project: Path, monkey
     async with app.run_test() as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
-        assert "pyenvy - .venv" in recorded_titles
+        assert "PyEnvy - .venv" in recorded_titles
 
     assert recorded_titles[-1] == "Windows PowerShell"
 
@@ -160,3 +160,125 @@ async def test_tui_version_picker_modal_opens_highlights_installed_and_closes(
         await pilot.press("escape")
         await pilot.pause()
         assert len(app.screen_stack) == 1
+
+
+@pytest.mark.asyncio
+async def test_tui_vuln_audit_badge_persistence_and_modal(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pyenvy.core.models import (
+        DependencyRecord,
+        DependencyStatus,
+        ProjectSnapshot,
+        VulnerabilityInfo,
+    )
+    from pyenvy.core.pypi_client import PyPIVersionsResult
+    from pyenvy.core.vuln_auditor import AuditResult
+    from pyenvy.tui.widgets.deps_panel import DepsPanel
+    from pyenvy.tui.widgets.version_modal import PackageVersionModal
+
+    current_version = {"requests": "2.31.0"}
+
+    def fake_snapshot(**kwargs) -> ProjectSnapshot:
+        return ProjectSnapshot(
+            project_root=tmp_path,
+            dependencies=[
+                DependencyRecord(
+                    name="requests",
+                    display_name="requests",
+                    status=DependencyStatus.SYNCED,
+                    declared_spec=">=2.31.0",
+                    installed_version=current_version["requests"],
+                    imported_as=["requests"],
+                ),
+                DependencyRecord(
+                    name="pillow",
+                    display_name="pillow",
+                    status=DependencyStatus.SYNCED,
+                    declared_spec=">=12.0",
+                    installed_version="13.0.0",
+                    imported_as=["PIL"],
+                ),
+            ],
+            uv_available=True,
+            uv_version="uv 0.11.32",
+        )
+
+    vuln = VulnerabilityInfo(
+        id="GHSA-test-0001",
+        aliases=["CVE-2024-12345"],
+        summary="Sample redirect vulnerability",
+        severity="HIGH",
+        fixed_version="2.32.0",
+    )
+
+    def fake_audit(targets):
+        return AuditResult(
+            vulnerabilities_by_pkg={
+                ("requests", "2.31.0"): [vuln],
+                ("pillow", "13.0.0"): [],
+            },
+            audited_count=2,
+        )
+
+    async def fake_fetch(pkg_name: str, include_prereleases: bool = False, timeout: float = 5.0):
+        return PyPIVersionsResult(package_name=pkg_name, versions=["2.32.0", "2.31.0"])
+
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", fake_snapshot)
+    monkeypatch.setattr("pyenvy.tui.app.audit_installed_packages", fake_audit)
+    monkeypatch.setattr("pyenvy.tui.widgets.version_modal.fetch_package_versions", fake_fetch)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        # Trigger Shift+A vulnerability audit
+        await pilot.press("3")
+        await pilot.press("A")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        log_panel = app.query_one("#command-log-panel", CommandLogPanel)
+        assert log_panel.has_class("visible")
+
+        deps_panel = app.query_one("#deps-panel", DepsPanel)
+        assert "1 vuln" in str(deps_panel.border_title)
+        row_0_status = deps_panel.table.get_row_at(0)[1]
+        assert "SYNCED" in str(row_0_status)
+        assert "VULN (1)" in str(row_0_status)
+
+        # Opening modal on vulnerable package shows #version-vulns
+        await pilot.press("enter")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        modal = app.screen
+        assert isinstance(modal, PackageVersionModal)
+        assert modal.query("#version-vulns")
+        await pilot.press("escape")
+        await pilot.pause()
+
+        # Opening modal on clean package omits #version-vulns
+        await pilot.press("j")
+        await pilot.press("enter")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        clean_modal = app.screen
+        assert isinstance(clean_modal, PackageVersionModal)
+        assert not clean_modal.query("#version-vulns")
+        await pilot.press("escape")
+        await pilot.pause()
+
+        # Snapshot refresh with SAME version preserves VULN badge
+        app.refresh_snapshot()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert "1 vuln" in str(deps_panel.border_title)
+
+        # Snapshot refresh with UPGRADED version clears stale VULN badge
+        current_version["requests"] = "2.32.0"
+        app.refresh_snapshot()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert "vuln" not in str(deps_panel.border_title)
+        assert "VULN" not in str(deps_panel.table.get_row_at(0)[1])

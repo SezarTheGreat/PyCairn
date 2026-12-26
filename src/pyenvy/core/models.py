@@ -83,6 +83,21 @@ class ScanError:
 
 
 @dataclass(slots=True)
+class VulnerabilityInfo:
+    """Security advisory metadata retrieved from OSV.dev."""
+
+    id: str
+    aliases: list[str] = field(default_factory=list)
+    summary: str = ""
+    severity: str = "UNKNOWN"
+    fixed_version: str | None = None
+    reference_url: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return _serialize_value(asdict(self))
+
+
+@dataclass(slots=True)
 class DependencyRecord:
     """Reconciled state of a single third-party dependency."""
 
@@ -95,6 +110,7 @@ class DependencyRecord:
     imported_as: list[str] = field(default_factory=list)
     imported_in: list[Path] = field(default_factory=list)
     note: str | None = None
+    vulnerabilities: list[VulnerabilityInfo] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return _serialize_value(asdict(self))

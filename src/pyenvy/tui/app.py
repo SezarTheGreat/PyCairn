@@ -24,8 +24,9 @@ from pyenvy.core.env_manager import (
     pin_package_version,
     uninstall_packages,
 )
-from pyenvy.core.models import DependencyStatus, ProjectSnapshot
+from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot, VulnerabilityInfo
 from pyenvy.core.snapshot import build_snapshot
+from pyenvy.core.vuln_auditor import audit_installed_packages
 from pyenvy.core.watcher import watch_project
 from pyenvy.tui.screens.modals import ConfirmModal, CreateVenvModal, HelpModal, InputModal
 from pyenvy.tui.terminal_title import get_terminal_title, set_terminal_title
@@ -42,7 +43,7 @@ class PyenvyApp(App[None]):
     """lazygit-style interactive TUI for Python environments and dependencies."""
 
     CSS_PATH = "styles.tcss"
-    TITLE = "pyenvy"
+    TITLE = "PyEnvy"
 
     BINDINGS = [
         Binding("q", "quit", "Quit", show=False),
@@ -60,6 +61,7 @@ class PyenvyApp(App[None]):
         Binding("n", "new_venv", "New Venv", show=False),
         Binding("d", "context_d", "Delete / Declare", show=False),
         Binding("a", "activate_subshell", "Activate", show=False),
+        Binding("A", "audit_vulnerabilities", "Audit", show=False),
         Binding("c", "copy_activate_cmd", "Copy Activate", show=False),
         Binding("i", "context_install", "Install", show=False),
         Binding("u", "upgrade_selected_pkg", "Upgrade", show=False),
@@ -72,7 +74,7 @@ class PyenvyApp(App[None]):
     def __init__(self, project_root: Path | None = None, enable_watcher: bool = True) -> None:
         super().__init__()
         self.project_root = (project_root or Path.cwd()).resolve()
-        self.title = f"pyenvy - {self.project_root.name}"
+        self.title = f"PyEnvy - {self.project_root.name}"
         self.enable_watcher = enable_watcher
         self.snapshot: ProjectSnapshot | None = None
         self.selected_env_path: Path | None = None
@@ -81,6 +83,7 @@ class PyenvyApp(App[None]):
         self._watching: bool = False
         self._watch_stop: asyncio.Event | None = None
         self._original_terminal_title: str | None = None
+        self._audit_cache: dict[tuple[str, str], list[VulnerabilityInfo]] = {}
 
     def compose(self) -> ComposeResult:
         yield HeaderBar(id="header-bar")
@@ -151,14 +154,24 @@ class PyenvyApp(App[None]):
                 self.snapshot, watching=self._watching, busy=busy
             )
 
+    def _overlay_audit_results(self, deps: list[DependencyRecord]) -> None:
+        for dep in deps:
+            if dep.installed_version:
+                dep.vulnerabilities = list(
+                    self._audit_cache.get((dep.name, dep.installed_version), ())
+                )
+            else:
+                dep.vulnerabilities = []
+
     def _apply_snapshot(self, snapshot: ProjectSnapshot) -> None:
         self.snapshot = snapshot
         if snapshot.active_env:
             self.selected_env_path = snapshot.active_env.path
-            self.title = f"pyenvy - {snapshot.active_env.name}"
+            self.title = f"PyEnvy - {snapshot.active_env.name}"
         else:
-            self.title = f"pyenvy - {snapshot.project_root.name}"
+            self.title = f"PyEnvy - {snapshot.project_root.name}"
         set_terminal_title(self.title, getattr(self, "_driver", None))
+        self._overlay_audit_results(snapshot.dependencies)
 
         self.query_one("#header-bar", HeaderBar).update_from_snapshot(
             snapshot, watching=self._watching, busy=False
@@ -172,6 +185,69 @@ class PyenvyApp(App[None]):
         self.query_one("#deps-panel", DepsPanel).update_dependencies(
             snapshot.dependencies
         )
+
+    def action_audit_vulnerabilities(self) -> None:
+        if self.snapshot is None:
+            self.notify("Project snapshot not ready yet.", severity="warning")
+            return
+        targets = [
+            (dep.name, dep.installed_version)
+            for dep in self.snapshot.dependencies
+            if dep.installed_version
+        ]
+        if not targets:
+            self.notify("No installed packages to audit.")
+            return
+        self._run_vuln_audit(targets)
+
+    @work(thread=True, exclusive=True)
+    def _run_vuln_audit(self, targets: list[tuple[str, str]]) -> None:
+        self.call_from_thread(self.command_log.show)
+        self.call_from_thread(
+            self._log,
+            f"Auditing {len(targets)} installed package(s) via OSV.dev...",
+        )
+        result = audit_installed_packages(targets)
+        if result.error:
+            self.call_from_thread(self._log, f"[error] {result.error}")
+            self.call_from_thread(self.notify, result.error, severity="warning")
+            return
+
+        for warning in result.warnings:
+            self.call_from_thread(self._log, f"[warning] {warning}")
+
+        self.call_from_thread(self._apply_audit_result, result)
+
+    def _apply_audit_result(self, result) -> None:
+        self._audit_cache.update(result.vulnerabilities_by_pkg)
+        if self.snapshot is not None:
+            self._overlay_audit_results(self.snapshot.dependencies)
+            self.query_one("#deps-panel", DepsPanel).update_dependencies(
+                self.snapshot.dependencies
+            )
+
+        vulnerable_items = [
+            (pkg, ver, vulns)
+            for (pkg, ver), vulns in result.vulnerabilities_by_pkg.items()
+            if vulns
+        ]
+        cache_note = f" ({result.cached_count} cached)" if result.cached_count else ""
+        if vulnerable_items:
+            total_advisories = sum(len(v) for _, _, v in vulnerable_items)
+            pkg_word = "package" if len(vulnerable_items) == 1 else "packages"
+            adv_word = "advisory" if total_advisories == 1 else "advisories"
+            summary = (
+                f"OSV audit complete{cache_note}: "
+                f"{len(vulnerable_items)} vulnerable {pkg_word} ({total_advisories} {adv_word})"
+            )
+            self._log(summary)
+            for pkg, ver, vulns in vulnerable_items:
+                self._log(f"  - {pkg}=={ver}: {len(vulns)} advisory(ies)")
+            self.notify(summary, severity="warning")
+        else:
+            summary = f"OSV audit complete{cache_note}: no known vulnerabilities found."
+            self._log(summary)
+            self.notify(summary)
 
     def action_refresh(self) -> None:
         self.refresh_snapshot()

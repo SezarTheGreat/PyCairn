@@ -6,12 +6,43 @@ from rich.text import Text
 from textual import work
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Input, Label, ListItem, ListView, Static
 
-from pyenvy.core.models import DependencyRecord
+from pyenvy.core.models import DependencyRecord, VulnerabilityInfo
 from pyenvy.core.pypi_client import PyPIVersionsResult, fetch_package_versions
+
+
+def _severity_style(severity: str) -> str:
+    upper = severity.upper()
+    if "CRITICAL" in upper or "HIGH" in upper:
+        return "bold red"
+    if "MODERATE" in upper or "MEDIUM" in upper:
+        return "bold yellow"
+    if "LOW" in upper:
+        return "cyan"
+    return "dim"
+
+
+def _format_advisory(vuln: VulnerabilityInfo) -> tuple[Text, Text]:
+    cve = next((a for a in vuln.aliases if a.upper().startswith("CVE-")), None)
+    header = Text()
+    if cve:
+        header.append(cve, style="bold red")
+        header.append(f" ({vuln.id})", style="dim")
+    else:
+        header.append(vuln.id, style="bold red")
+    header.append("  ")
+    header.append(vuln.severity, style=_severity_style(vuln.severity))
+    header.append("  ")
+    if vuln.fixed_version:
+        header.append(f"Fixed in: {vuln.fixed_version}", style="bold green")
+    else:
+        header.append("No fix listed", style="dim")
+
+    summary_txt = Text(vuln.summary or "No summary provided.", style="white")
+    return header, summary_txt
 
 
 class VersionItem(ListItem):
@@ -60,7 +91,10 @@ class PackageVersionModal(ModalScreen[tuple[str, str] | None]):
         )
         imports_txt = ", ".join(self._dep.imported_as) or "-"
 
-        with Vertical(id="version-modal-dialog", classes="modal-dialog"):
+        dialog_classes = (
+            "modal-dialog has-vulns" if self._dep.vulnerabilities else "modal-dialog"
+        )
+        with Vertical(id="version-modal-dialog", classes=dialog_classes):
             yield Label(f"Package: {self._dep.display_name}", classes="modal-title")
             with Vertical(id="version-meta"):
                 yield Static(
@@ -68,6 +102,16 @@ class PackageVersionModal(ModalScreen[tuple[str, str] | None]):
                     f"[bold]Declared:[/] {declared_txt}   "
                     f"[bold]Imports:[/] {imports_txt}"
                 )
+            if self._dep.vulnerabilities:
+                with VerticalScroll(id="version-vulns"):
+                    yield Static(
+                        f"Security Advisories ({len(self._dep.vulnerabilities)})",
+                        classes="vuln-section-title",
+                    )
+                    for vuln in self._dep.vulnerabilities:
+                        header, summary = _format_advisory(vuln)
+                        yield Static(header, classes="vuln-header-line")
+                        yield Static(summary, classes="vuln-summary")
             yield Input(
                 placeholder="Filter versions (e.g. 2.3, Esc to clear)...",
                 id="version-filter-input",

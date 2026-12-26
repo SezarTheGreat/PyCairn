@@ -68,9 +68,14 @@ class DepsPanel(Static):
         missing = sum(1 for d in deps if d.status == DependencyStatus.MISSING)
         undeclared = sum(1 for d in deps if d.status == DependencyStatus.UNDECLARED)
         unused = sum(1 for d in deps if d.status == DependencyStatus.UNUSED)
-        self.border_title = (
-            f"[3] Dependencies ({synced} synced, {missing} missing, {undeclared} undeclared, {unused} unused)"
+        vuln_pkgs = sum(1 for d in deps if d.vulnerabilities)
+        title = (
+            f"[3] Dependencies ({synced} synced, {missing} missing, {undeclared} undeclared, {unused} unused"
         )
+        if vuln_pkgs:
+            title += f", [bold red]{vuln_pkgs} vuln[/bold red]"
+        title += ")"
+        self.border_title = title
         self._render_rows()
 
     def _render_rows(self) -> None:
@@ -83,6 +88,7 @@ class DepsPanel(Static):
             if not q
             or q in d.display_name.lower()
             or q in d.status.value.lower()
+            or (bool(d.vulnerabilities) and q in "vuln")
             or any(q in m.lower() for m in d.imported_as)
         ]
 
@@ -95,6 +101,8 @@ class DepsPanel(Static):
 
         for dep in self._visible_deps:
             status_txt = Text(dep.status.value, style=status_styles[dep.status])
+            if dep.vulnerabilities:
+                status_txt.append(f" VULN ({len(dep.vulnerabilities)})", style="bold red")
             declared_txt = dep.declared_spec or ("declared" if dep.declared_source else "-")
             installed_txt = dep.installed_version or "-"
             imports_txt = ", ".join(dep.imported_as) if dep.imported_as else (dep.note or "-")

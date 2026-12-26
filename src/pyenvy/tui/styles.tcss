@@ -155,13 +155,41 @@ ModalScreen {
 #version-modal-dialog {
     width: 78;
     height: 28;
-    max-height: 90%;
+    max-height: 92%;
+}
+
+#version-modal-dialog.has-vulns {
+    height: 34;
 }
 
 #version-meta {
     height: auto;
     margin-bottom: 1;
     color: $text-muted;
+}
+
+#version-vulns {
+    height: auto;
+    max-height: 9;
+    border: round $error;
+    padding: 0 1;
+    margin-bottom: 1;
+}
+
+.vuln-section-title {
+    color: $error;
+    text-style: bold;
+    margin-bottom: 0;
+}
+
+.vuln-header-line {
+    height: auto;
+}
+
+.vuln-summary {
+    height: auto;
+    color: $text-muted;
+    margin-bottom: 1;
 }
 
 #version-filter-input {
