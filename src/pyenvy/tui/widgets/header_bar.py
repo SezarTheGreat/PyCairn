@@ -1,0 +1,46 @@
+"""Top status header bar for pyenvy."""
+
+from __future__ import annotations
+
+from rich.text import Text
+from textual.widgets import Static
+
+from pyenvy.core.models import ProjectSnapshot
+
+
+class HeaderBar(Static):
+    """Displays project path, active/selected environment, Python version, and watch status."""
+
+    def update_from_snapshot(
+        self,
+        snapshot: ProjectSnapshot,
+        watching: bool = False,
+        busy: bool = False,
+    ) -> None:
+        text = Text()
+        text.append(" pyenvy ", style="bold black on cyan")
+        text.append(f" {snapshot.project_root.name} ", style="bold white")
+
+        if snapshot.active_env:
+            env = snapshot.active_env
+            ver = env.python_version or "?"
+            badge = "ACTIVE" if env.is_active else "TARGET"
+            text.append(f"│ {badge}: ", style="dim")
+            text.append(f"{env.name} ({ver})", style="bold green")
+        else:
+            text.append("│ NO VENV ", style="bold yellow")
+
+        if snapshot.uv_available:
+            text.append(f" │ {snapshot.uv_version or 'uv'}", style="cyan")
+        else:
+            text.append(" │ uv: missing", style="bold red")
+
+        if snapshot.scan_errors:
+            text.append(f" │ {len(snapshot.scan_errors)} AST err", style="yellow")
+
+        if busy:
+            text.append(" │ [scanning...]", style="bold magenta")
+        elif watching:
+            text.append(" │ ● LIVE", style="bold green")
+
+        self.update(text)

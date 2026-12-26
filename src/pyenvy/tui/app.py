@@ -1,0 +1,408 @@
+"""Main Textual application for pyenvy."""
+
+from __future__ import annotations
+
+import asyncio
+import subprocess
+from pathlib import Path
+
+from textual import work
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical
+
+from pyenvy.core.env_manager import (
+    build_activated_subshell_env,
+    create_venv,
+    delete_venv,
+    get_activate_command,
+    get_subshell_executable,
+    install_packages,
+    install_python_version,
+    uninstall_packages,
+)
+from pyenvy.core.models import DependencyStatus, ProjectSnapshot
+from pyenvy.core.snapshot import build_snapshot
+from pyenvy.core.watcher import watch_project
+from pyenvy.tui.screens.modals import ConfirmModal, CreateVenvModal, HelpModal, InputModal
+from pyenvy.tui.widgets.command_log import CommandLogPanel
+from pyenvy.tui.widgets.deps_panel import DepsPanel
+from pyenvy.tui.widgets.env_panel import EnvPanel
+from pyenvy.tui.widgets.footer_bar import FooterBar
+from pyenvy.tui.widgets.header_bar import HeaderBar
+from pyenvy.tui.widgets.python_panel import PythonPanel
+
+
+class PyenvyApp(App[None]):
+    """lazygit-style interactive TUI for Python environments and dependencies."""
+
+    CSS_PATH = "styles.tcss"
+    TITLE = "pyenvy"
+
+    BINDINGS = [
+        Binding("q", "quit", "Quit", show=False),
+        Binding("r", "refresh", "Refresh", show=False),
+        Binding("1", "focus_panel('env-panel')", "Envs", show=False),
+        Binding("2", "focus_panel('python-panel')", "Pythons", show=False),
+        Binding("3", "focus_panel('deps-panel')", "Deps", show=False),
+        Binding("tab", "next_panel", "Next Panel", show=False, priority=True),
+        Binding("shift+tab", "prev_panel", "Prev Panel", show=False, priority=True),
+        Binding("slash", "toggle_filter", "Filter", show=False),
+        Binding("escape", "handle_escape", "Escape", show=False),
+        Binding("l", "toggle_log", "Toggle Log", show=False),
+        Binding("question_mark", "show_help", "Help", show=False),
+        Binding("p", "toggle_all_pythons", "All Pythons", show=False),
+        Binding("n", "new_venv", "New Venv", show=False),
+        Binding("d", "delete_selected_venv", "Delete Venv", show=False),
+        Binding("a", "activate_subshell", "Activate", show=False),
+        Binding("c", "copy_activate_cmd", "Copy Activate", show=False),
+        Binding("i", "context_install", "Install", show=False),
+        Binding("u", "upgrade_selected_pkg", "Upgrade", show=False),
+        Binding("x", "uninstall_selected_pkg", "Uninstall", show=False),
+        Binding("s", "sync_missing_pkgs", "Sync Missing", show=False),
+    ]
+
+    _PANEL_ORDER = ("env-panel", "python-panel", "deps-panel")
+
+    def __init__(self, project_root: Path | None = None, enable_watcher: bool = True) -> None:
+        super().__init__()
+        self.project_root = (project_root or Path.cwd()).resolve()
+        self.enable_watcher = enable_watcher
+        self.snapshot: ProjectSnapshot | None = None
+        self.selected_env_path: Path | None = None
+        self.include_downloadable_pythons: bool = False
+        self._active_panel_idx: int = 0
+        self._watching: bool = False
+        self._watch_stop: asyncio.Event | None = None
+
+    def compose(self) -> ComposeResult:
+        yield HeaderBar(id="header-bar")
+        with Horizontal(id="main-container"):
+            with Vertical(id="left-column"):
+                yield EnvPanel(id="env-panel", classes="panel-box")
+                yield PythonPanel(id="python-panel", classes="panel-box")
+            with Vertical(id="right-column"):
+                yield DepsPanel(id="deps-panel", classes="panel-box")
+        yield CommandLogPanel(id="command-log-panel")
+        yield FooterBar(id="footer-bar")
+
+    def on_mount(self) -> None:
+        self.action_focus_panel("env-panel")
+        self.refresh_snapshot()
+        if self.enable_watcher:
+            self._start_watcher()
+
+    def on_unmount(self) -> None:
+        if self._watch_stop is not None:
+            self._watch_stop.set()
+
+    @property
+    def active_panel_id(self) -> str:
+        return self._PANEL_ORDER[self._active_panel_idx]
+
+    @property
+    def command_log(self) -> CommandLogPanel:
+        return self.query_one("#command-log-panel", CommandLogPanel)
+
+    def _log(self, line: str) -> None:
+        self.command_log.write_line(line)
+
+    @work(thread=True, exclusive=True)
+    def refresh_snapshot(self) -> None:
+        """Run full project inspection in a background worker thread."""
+        self.call_from_thread(self._set_busy, True)
+        snapshot = build_snapshot(
+            project_root=self.project_root,
+            selected_env_path=self.selected_env_path,
+            include_downloadable_pythons=self.include_downloadable_pythons,
+        )
+        self.call_from_thread(self._apply_snapshot, snapshot)
+
+    @work(exclusive=True)
+    async def _start_watcher(self) -> None:
+        self._watch_stop = asyncio.Event()
+        self._watching = True
+        try:
+            async for _batch in watch_project(
+                self.project_root,
+                active_env_path=self.selected_env_path,
+                stop_event=self._watch_stop,
+            ):
+                self.refresh_snapshot()
+        except Exception:
+            self._watching = False
+
+    def _set_busy(self, busy: bool) -> None:
+        if self.snapshot is not None:
+            self.query_one("#header-bar", HeaderBar).update_from_snapshot(
+                self.snapshot, watching=self._watching, busy=busy
+            )
+
+    def _apply_snapshot(self, snapshot: ProjectSnapshot) -> None:
+        self.snapshot = snapshot
+        if snapshot.active_env:
+            self.selected_env_path = snapshot.active_env.path
+
+        self.query_one("#header-bar", HeaderBar).update_from_snapshot(
+            snapshot, watching=self._watching, busy=False
+        )
+        self.query_one("#env-panel", EnvPanel).update_envs(
+            snapshot.environments, snapshot.active_env
+        )
+        self.query_one("#python-panel", PythonPanel).update_versions(
+            snapshot.python_versions
+        )
+        self.query_one("#deps-panel", DepsPanel).update_dependencies(
+            snapshot.dependencies
+        )
+
+    def action_refresh(self) -> None:
+        self.refresh_snapshot()
+
+    def action_focus_panel(self, panel_id: str) -> None:
+        if panel_id in self._PANEL_ORDER:
+            self._active_panel_idx = self._PANEL_ORDER.index(panel_id)
+        panel = self.query_one(f"#{panel_id}")
+        if hasattr(panel, "focus_panel"):
+            panel.focus_panel()
+        self.query_one("#footer-bar", FooterBar).set_context(panel_id)
+
+    def action_next_panel(self) -> None:
+        self._active_panel_idx = (self._active_panel_idx + 1) % len(self._PANEL_ORDER)
+        self.action_focus_panel(self._PANEL_ORDER[self._active_panel_idx])
+
+    def action_prev_panel(self) -> None:
+        self._active_panel_idx = (self._active_panel_idx - 1) % len(self._PANEL_ORDER)
+        self.action_focus_panel(self._PANEL_ORDER[self._active_panel_idx])
+
+    def action_toggle_filter(self) -> None:
+        self.action_focus_panel("deps-panel")
+        self.query_one("#deps-panel", DepsPanel).toggle_filter(True)
+
+    def action_handle_escape(self) -> None:
+        deps_panel = self.query_one("#deps-panel", DepsPanel)
+        if deps_panel.filter_input.has_class("visible"):
+            deps_panel.toggle_filter(False)
+            return
+        if self.command_log.has_class("visible"):
+            self.command_log.hide()
+
+    def action_toggle_log(self) -> None:
+        self.command_log.toggle()
+
+    def action_show_help(self) -> None:
+        self.push_screen(HelpModal())
+
+    def action_toggle_all_pythons(self) -> None:
+        self.include_downloadable_pythons = not self.include_downloadable_pythons
+        self.refresh_snapshot()
+
+    def on_env_panel_env_selected(self, event: EnvPanel.EnvSelected) -> None:
+        self.selected_env_path = event.env_path
+        self.refresh_snapshot()
+
+    # --- Management Actions (Phase 4) ---
+
+    def _require_target_python(self) -> Path | None:
+        if self.snapshot and self.snapshot.active_env and not self.snapshot.active_env.is_broken:
+            return self.snapshot.active_env.python_executable
+        self.notify("No valid virtual environment selected.", severity="warning")
+        return None
+
+    def action_new_venv(self) -> None:
+        pv = self.query_one("#python-panel", PythonPanel).get_highlighted_version()
+        default_py = pv.version if pv else ""
+
+        def _on_submit(result: tuple[str, str] | None) -> None:
+            if result is not None:
+                name, py_ver = result
+                self._run_create_venv(name, py_ver or None)
+
+        self.push_screen(CreateVenvModal(default_python=default_py), _on_submit)
+
+    @work
+    async def _run_create_venv(self, name: str, py_ver: str | None) -> None:
+        self.command_log.show()
+        res = await create_venv(
+            self.project_root,
+            venv_name=name,
+            python_version=py_ver,
+            on_output=self._log,
+        )
+        if res.returncode == 0:
+            self.selected_env_path = (self.project_root / name).resolve()
+            self.notify(f"Created venv: {name}")
+            self.refresh_snapshot()
+        else:
+            self.notify(f"Failed to create venv: {name}", severity="error")
+
+    def action_delete_selected_venv(self) -> None:
+        if self.active_panel_id != "env-panel":
+            return
+        env = self.query_one("#env-panel", EnvPanel).get_highlighted_env()
+        if env is None:
+            return
+
+        def _on_confirm(confirmed: bool) -> None:
+            if confirmed:
+                self._run_delete_venv(env.path)
+
+        self.push_screen(
+            ConfirmModal(
+                "Delete Virtual Environment",
+                f"Permanently delete [bold]{env.name}[/] at\n{env.path}?",
+            ),
+            _on_confirm,
+        )
+
+    @work
+    async def _run_delete_venv(self, env_path: Path) -> None:
+        self.command_log.show()
+        res = await delete_venv(env_path, on_output=self._log)
+        if res.returncode == 0:
+            if self.selected_env_path == env_path:
+                self.selected_env_path = None
+            self.notify(f"Deleted {env_path.name}")
+            self.refresh_snapshot()
+        else:
+            self.notify("Delete failed (see log).", severity="error")
+
+    def action_activate_subshell(self) -> None:
+        env = self.query_one("#env-panel", EnvPanel).get_highlighted_env()
+        if env is None and self.snapshot:
+            env = self.snapshot.active_env
+        if env is None or env.is_broken:
+            self.notify("Select a valid virtual environment first.", severity="warning")
+            return
+
+        sub_env = build_activated_subshell_env(env.path)
+        shell_cmd = get_subshell_executable()
+        with self.suspend():
+            print(f"\n[pyenvy] Entering activated subshell for {env.name} ({env.path}). Type 'exit' to return.\n")
+            subprocess.run(shell_cmd, cwd=str(self.project_root), env=sub_env, check=False)
+        self.refresh_snapshot()
+
+    def action_copy_activate_cmd(self) -> None:
+        env = self.query_one("#env-panel", EnvPanel).get_highlighted_env()
+        if env is None and self.snapshot:
+            env = self.snapshot.active_env
+        if env is None:
+            return
+        cmd = get_activate_command(env.path)
+        self.copy_to_clipboard(cmd)
+        self.notify(f"Copied: {cmd}")
+
+    def action_context_install(self) -> None:
+        if self.active_panel_id == "python-panel":
+            pv = self.query_one("#python-panel", PythonPanel).get_highlighted_version()
+            if pv:
+                self._run_install_python(pv.version)
+            return
+
+        py_exe = self._require_target_python()
+        if py_exe is None:
+            return
+
+        dep = self.query_one("#deps-panel", DepsPanel).get_highlighted_dependency()
+        initial = dep.display_name if (dep and dep.status == DependencyStatus.MISSING) else ""
+
+        def _on_submit(pkg_spec: str | None) -> None:
+            if pkg_spec:
+                self._run_pip_install(py_exe, pkg_spec.split(), upgrade=False)
+
+        self.push_screen(
+            InputModal(
+                "Install Package",
+                "Enter package name(s) or specifiers:",
+                placeholder="e.g. requests>=2.31 httpx",
+                initial_value=initial,
+                confirm_label="Install",
+            ),
+            _on_submit,
+        )
+
+    @work
+    async def _run_install_python(self, version: str) -> None:
+        self.command_log.show()
+        res = await install_python_version(version, cwd=self.project_root, on_output=self._log)
+        if res.returncode == 0:
+            self.notify(f"Installed Python {version}")
+            self.refresh_snapshot()
+        else:
+            self.notify(f"Failed to install Python {version}", severity="error")
+
+    @work
+    async def _run_pip_install(self, py_exe: Path, packages: list[str], upgrade: bool) -> None:
+        self.command_log.show()
+        res = await install_packages(
+            py_exe,
+            packages,
+            cwd=self.project_root,
+            upgrade=upgrade,
+            on_output=self._log,
+        )
+        if res.returncode == 0:
+            self.notify(f"Installed: {', '.join(packages)}")
+            self.refresh_snapshot()
+        else:
+            self.notify("Package install failed (see log).", severity="error")
+
+    def action_upgrade_selected_pkg(self) -> None:
+        if self.active_panel_id != "deps-panel":
+            return
+        py_exe = self._require_target_python()
+        dep = self.query_one("#deps-panel", DepsPanel).get_highlighted_dependency()
+        if py_exe and dep:
+            self._run_pip_install(py_exe, [dep.display_name], upgrade=True)
+
+    def action_uninstall_selected_pkg(self) -> None:
+        if self.active_panel_id != "deps-panel":
+            return
+        py_exe = self._require_target_python()
+        dep = self.query_one("#deps-panel", DepsPanel).get_highlighted_dependency()
+        if not py_exe or not dep or not dep.installed_version:
+            return
+
+        def _on_confirm(confirmed: bool) -> None:
+            if confirmed:
+                self._run_pip_uninstall(py_exe, [dep.display_name])
+
+        self.push_screen(
+            ConfirmModal(
+                "Uninstall Package",
+                f"Uninstall [bold]{dep.display_name}[/] ({dep.installed_version})?",
+                confirm_label="Uninstall",
+            ),
+            _on_confirm,
+        )
+
+    @work
+    async def _run_pip_uninstall(self, py_exe: Path, packages: list[str]) -> None:
+        self.command_log.show()
+        res = await uninstall_packages(
+            py_exe,
+            packages,
+            cwd=self.project_root,
+            on_output=self._log,
+        )
+        if res.returncode == 0:
+            self.notify(f"Uninstalled: {', '.join(packages)}")
+            self.refresh_snapshot()
+        else:
+            self.notify("Uninstall failed (see log).", severity="error")
+
+    def action_sync_missing_pkgs(self) -> None:
+        if self.active_panel_id != "deps-panel" or not self.snapshot:
+            return
+        py_exe = self._require_target_python()
+        if not py_exe:
+            return
+        missing = [
+            f"{d.display_name}{d.declared_spec or ''}"
+            for d in self.snapshot.dependencies
+            if d.status == DependencyStatus.MISSING and not d.installed_version
+        ]
+        if not missing:
+            self.notify("No uninstalled MISSING packages to sync.")
+            return
+        self._run_pip_install(py_exe, missing, upgrade=False)

@@ -1,0 +1,145 @@
+"""Typer CLI entry point for pyenvy (`pyenvy` / `pvy`)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Optional
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from pyenvy.core.models import DependencyStatus
+from pyenvy.core.snapshot import build_snapshot
+
+app = typer.Typer(
+    name="pyenvy",
+    help="A lazygit-style interactive TUI & CLI dashboard for Python projects.",
+    invoke_without_command=True,
+    no_args_is_help=False,
+)
+console = Console()
+
+
+@app.callback()
+def main(
+    ctx: typer.Context,
+    path: Path = typer.Option(
+        Path("."),
+        "--path",
+        "-p",
+        help="Project root directory.",
+    ),
+) -> None:
+    """Launch the interactive pyenvy TUI when invoked without a subcommand."""
+    if ctx.invoked_subcommand is not None:
+        return
+
+    try:
+        from pyenvy.tui.app import PyenvyApp
+    except ImportError:
+        typer.echo(
+            "TUI is not yet available. Run `pyenvy inspect` to inspect the project.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    PyenvyApp(project_root=path.resolve()).run()
+
+
+@app.command()
+def inspect(
+    path: Path = typer.Option(
+        Path("."),
+        "--path",
+        "-p",
+        help="Project root directory to inspect.",
+    ),
+    env: Optional[Path] = typer.Option(
+        None,
+        "--env",
+        "-e",
+        help="Specific virtual environment path to inspect against.",
+    ),
+    json_output: bool = typer.Option(
+        False,
+        "--json",
+        help="Output the full ProjectSnapshot as JSON.",
+    ),
+    all_pythons: bool = typer.Option(
+        False,
+        "--all-pythons",
+        help="Include downloadable Python versions from uv.",
+    ),
+) -> None:
+    """Inspect virtual environments, Python versions, and dependency sync status."""
+    snapshot = build_snapshot(
+        project_root=path.resolve(),
+        selected_env_path=env.resolve() if env else None,
+        include_downloadable_pythons=all_pythons,
+    )
+
+    if json_output:
+        typer.echo(json.dumps(snapshot.to_dict(), indent=2))
+        return
+
+    active_label = (
+        f"{snapshot.active_env.name} ({snapshot.active_env.python_version or 'unknown'})"
+        if snapshot.active_env
+        else "None"
+    )
+    console.print(f"[bold cyan]Project:[/] {snapshot.project_root}")
+    console.print(f"[bold cyan]Active/Target Env:[/] {active_label}")
+    console.print(
+        f"[bold cyan]uv:[/] {snapshot.uv_version if snapshot.uv_available else 'not installed'}"
+    )
+    console.print()
+
+    if snapshot.environments:
+        env_table = Table(title="Virtual Environments")
+        env_table.add_column("Name", style="bold")
+        env_table.add_column("Kind")
+        env_table.add_column("Python")
+        env_table.add_column("Active")
+        env_table.add_column("Path")
+        for item in snapshot.environments:
+            env_table.add_row(
+                item.name,
+                item.kind.value,
+                item.python_version or "?",
+                "*" if item.is_active else "",
+                str(item.path),
+            )
+        console.print(env_table)
+        console.print()
+
+    dep_table = Table(title="Dependencies")
+    dep_table.add_column("Package", style="bold")
+    dep_table.add_column("Status")
+    dep_table.add_column("Declared")
+    dep_table.add_column("Installed")
+    dep_table.add_column("Imported As")
+    dep_table.add_column("Note")
+
+    status_styles = {
+        DependencyStatus.SYNCED: "green",
+        DependencyStatus.MISSING: "red",
+        DependencyStatus.UNUSED: "yellow",
+    }
+    for dep in snapshot.dependencies:
+        style = status_styles[dep.status]
+        dep_table.add_row(
+            dep.display_name,
+            f"[{style}]{dep.status.value}[/{style}]",
+            dep.declared_spec or ("declared" if dep.declared_source else "-"),
+            dep.installed_version or "-",
+            ", ".join(dep.imported_as) or "-",
+            dep.note or "",
+        )
+    console.print(dep_table)
+
+    if snapshot.scan_errors:
+        console.print(
+            f"\n[yellow]Warning:[/] {len(snapshot.scan_errors)} file(s) had AST scan errors."
+        )
