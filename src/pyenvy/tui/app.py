@@ -10,15 +10,18 @@ from textual import work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
+from textual.widgets import DataTable
 
 from pyenvy.core.env_manager import (
     build_activated_subshell_env,
     create_venv,
+    declare_package,
     delete_venv,
     get_activate_command,
     get_activated_subshell_command,
     install_packages,
     install_python_version,
+    pin_package_version,
     uninstall_packages,
 )
 from pyenvy.core.models import DependencyStatus, ProjectSnapshot
@@ -32,6 +35,7 @@ from pyenvy.tui.widgets.env_panel import EnvPanel
 from pyenvy.tui.widgets.footer_bar import FooterBar
 from pyenvy.tui.widgets.header_bar import HeaderBar
 from pyenvy.tui.widgets.python_panel import PythonPanel
+from pyenvy.tui.widgets.version_modal import PackageVersionModal
 
 
 class PyenvyApp(App[None]):
@@ -54,7 +58,7 @@ class PyenvyApp(App[None]):
         Binding("question_mark", "show_help", "Help", show=False),
         Binding("p", "toggle_all_pythons", "All Pythons", show=False),
         Binding("n", "new_venv", "New Venv", show=False),
-        Binding("d", "delete_selected_venv", "Delete Venv", show=False),
+        Binding("d", "context_d", "Delete / Declare", show=False),
         Binding("a", "activate_subshell", "Activate", show=False),
         Binding("c", "copy_activate_cmd", "Copy Activate", show=False),
         Binding("i", "context_install", "Install", show=False),
@@ -214,6 +218,51 @@ class PyenvyApp(App[None]):
         self.selected_env_path = event.env_path
         self.refresh_snapshot()
 
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        if event.data_table.id != "deps-table":
+            return
+        dep = self.query_one("#deps-panel", DepsPanel).get_highlighted_dependency()
+        if dep is None:
+            return
+
+        def _on_modal_result(result: tuple[str, str] | None) -> None:
+            if result is None:
+                return
+            action, version = result
+            py_exe = self._require_target_python()
+            if action == "install":
+                if py_exe is not None:
+                    self._run_pip_install(
+                        py_exe,
+                        [f"{dep.display_name}=={version}"],
+                        upgrade=False,
+                    )
+            elif action == "pin":
+                self._run_pin_package(py_exe, dep.display_name, version)
+
+        self.push_screen(PackageVersionModal(dep), _on_modal_result)
+
+    @work
+    async def _run_pin_package(
+        self,
+        py_exe: Path | None,
+        package: str,
+        version: str,
+    ) -> None:
+        self.command_log.show()
+        res = await pin_package_version(
+            self.project_root,
+            py_exe,
+            package,
+            version,
+            on_output=self._log,
+        )
+        if res.returncode == 0:
+            self.notify(f"Pinned {package}=={version}")
+            self.refresh_snapshot()
+        else:
+            self.notify(f"Failed to pin {package}=={version} (see log).", severity="warning")
+
     # --- Management Actions (Phase 4) ---
 
     def _require_target_python(self) -> Path | None:
@@ -268,9 +317,13 @@ class PyenvyApp(App[None]):
         else:
             self.notify(f"Failed to create venv: {name}", severity="error")
 
-    def action_delete_selected_venv(self) -> None:
-        if self.active_panel_id != "env-panel":
-            return
+    def action_context_d(self) -> None:
+        if self.active_panel_id == "env-panel":
+            self._delete_selected_venv()
+        elif self.active_panel_id == "deps-panel":
+            self._declare_selected_pkg()
+
+    def _delete_selected_venv(self) -> None:
         env = self.query_one("#env-panel", EnvPanel).get_highlighted_env()
         if env is None:
             return
@@ -286,6 +339,27 @@ class PyenvyApp(App[None]):
             ),
             _on_confirm,
         )
+
+    def _declare_selected_pkg(self) -> None:
+        dep = self.query_one("#deps-panel", DepsPanel).get_highlighted_dependency()
+        if dep is None or dep.status != DependencyStatus.UNDECLARED:
+            return
+        self._run_declare_package(dep.display_name, dep.installed_version)
+
+    @work
+    async def _run_declare_package(self, package: str, installed_version: str | None) -> None:
+        self.command_log.show()
+        res = await declare_package(
+            self.project_root,
+            package,
+            installed_version=installed_version,
+            on_output=self._log,
+        )
+        if res.returncode == 0:
+            self.notify(f"Declared {package}")
+            self.refresh_snapshot()
+        else:
+            self.notify(f"Could not declare {package} (see log).", severity="warning")
 
     @work
     async def _run_delete_venv(self, env_path: Path) -> None:

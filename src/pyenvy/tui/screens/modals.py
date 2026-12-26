@@ -146,7 +146,9 @@ class HelpModal(ModalScreen[None]):
         (
             "[3] Dependencies",
             (
+                ("Enter", "Open version picker for highlighted package"),
                 ("/", "Filter dependencies"),
+                ("d", "Declare UNDECLARED package in manifest"),
                 ("i", "Install highlighted (or custom) package"),
                 ("u", "Upgrade highlighted package"),
                 ("x", "Uninstall highlighted package"),

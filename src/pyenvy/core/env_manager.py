@@ -9,6 +9,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.utils import canonicalize_name
+
 OutputCallback = Callable[[str], Awaitable[None] | None]
 
 
@@ -137,6 +140,107 @@ async def uninstall_packages(
     """Uninstall packages from the target environment via `uv pip uninstall`."""
     args = ["pip", "uninstall", "--python", str(python_exe), *packages]
     return await run_uv_command(args, cwd=cwd, on_output=on_output)
+
+
+async def declare_package(
+    project_root: Path,
+    package: str,
+    installed_version: str | None = None,
+    on_output: OutputCallback | None = None,
+) -> CommandResult:
+    """Declare an UNDECLARED package in pyproject.toml (via `uv add`) or requirements.txt."""
+    pyproject = project_root / "pyproject.toml"
+    if pyproject.is_file():
+        return await run_uv_command(["add", package], cwd=project_root, on_output=on_output)
+
+    req_file = project_root / "requirements.txt"
+    if req_file.is_file():
+        entry = f"{package}=={installed_version}" if installed_version else package
+        await _emit(on_output, f"Adding '{entry}' to {req_file.name}")
+        try:
+            existing = req_file.read_text(encoding="utf-8")
+            prefix = "" if (not existing or existing.endswith("\n")) else "\n"
+            req_file.write_text(f"{existing}{prefix}{entry}\n", encoding="utf-8")
+            await _emit(on_output, "[done]")
+            return CommandResult(command=["append", str(req_file), entry], returncode=0)
+        except OSError as exc:
+            await _emit(on_output, f"[error] {exc}")
+            return CommandResult(command=["append", str(req_file), entry], returncode=1)
+
+    await _emit(
+        on_output,
+        "[info] No pyproject.toml or requirements.txt found to declare package.",
+    )
+    return CommandResult(command=["declare", package], returncode=1)
+
+
+def _upsert_requirements_pin(req_file: Path, package: str, version: str) -> None:
+    """Update an existing matching requirement line or append `<package>==<version>`."""
+    target_norm = canonicalize_name(package)
+    pinned_entry = f"{package}=={version}"
+    lines = req_file.read_text(encoding="utf-8").splitlines()
+    updated_lines: list[str] = []
+    replaced = False
+
+    for line in lines:
+        stripped = line.split("#", 1)[0].strip()
+        if not replaced and stripped and not stripped.startswith(("-", "--")):
+            try:
+                req = Requirement(stripped)
+                if canonicalize_name(req.name) == target_norm:
+                    updated_lines.append(pinned_entry)
+                    replaced = True
+                    continue
+            except InvalidRequirement:
+                pass
+        updated_lines.append(line)
+
+    if not replaced:
+        updated_lines.append(pinned_entry)
+
+    req_file.write_text("\n".join(updated_lines) + "\n", encoding="utf-8")
+
+
+async def pin_package_version(
+    project_root: Path,
+    python_exe: Path | None,
+    package: str,
+    version: str,
+    on_output: OutputCallback | None = None,
+) -> CommandResult:
+    """Install and pin `<package>==<version>` in pyproject.toml or requirements.txt."""
+    pinned_spec = f"{package}=={version}"
+    pyproject = project_root / "pyproject.toml"
+    if pyproject.is_file():
+        return await run_uv_command(["add", pinned_spec], cwd=project_root, on_output=on_output)
+
+    req_file = project_root / "requirements.txt"
+    if req_file.is_file():
+        if python_exe is not None:
+            install_res = await install_packages(
+                python_exe,
+                [pinned_spec],
+                cwd=project_root,
+                upgrade=False,
+                on_output=on_output,
+            )
+            if install_res.returncode != 0:
+                return install_res
+
+        await _emit(on_output, f"Pinning '{pinned_spec}' in {req_file.name}")
+        try:
+            _upsert_requirements_pin(req_file, package, version)
+            await _emit(on_output, "[done]")
+            return CommandResult(command=["pin", str(req_file), pinned_spec], returncode=0)
+        except OSError as exc:
+            await _emit(on_output, f"[error] {exc}")
+            return CommandResult(command=["pin", str(req_file), pinned_spec], returncode=1)
+
+    await _emit(
+        on_output,
+        "[info] No pyproject.toml or requirements.txt found to pin package.",
+    )
+    return CommandResult(command=["pin", pinned_spec], returncode=1)
 
 
 def get_activate_command(venv_path: Path) -> str:

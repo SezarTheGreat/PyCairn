@@ -4,12 +4,24 @@ from __future__ import annotations
 
 import json
 import platform
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 from pyenvy.core.models import PythonVersionInfo
+
+
+def format_uv_version(raw: str) -> str:
+    """Trim `uv --version` output to `uv <major.minor.patch>`."""
+    match = re.search(r"\buv\s+\d+\.\d+\.\d+\b", raw.strip())
+    if match:
+        return " ".join(match.group(0).split())
+    parts = raw.strip().split()
+    if len(parts) >= 2:
+        return f"{parts[0]} {parts[1]}"
+    return raw.strip() or "uv"
 
 
 def _compatible_arches() -> set[str]:
@@ -38,7 +50,8 @@ def get_uv_info() -> tuple[bool, str | None]:
             check=False,
         )
         if proc.returncode == 0:
-            return True, proc.stdout.strip() or "uv"
+            raw = proc.stdout.strip()
+            return True, format_uv_version(raw) if raw else "uv"
     except (OSError, subprocess.SubprocessError):
         pass
     return True, None

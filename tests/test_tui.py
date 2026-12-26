@@ -67,3 +67,96 @@ async def test_help_modal_opens_and_closes(sample_project: Path) -> None:
         await pilot.press("escape")
         await pilot.pause()
         assert len(app.screen_stack) == 1
+
+
+@pytest.mark.asyncio
+async def test_tui_declare_undeclared_dependency(tmp_path: Path, monkeypatch) -> None:
+    from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+
+    (tmp_path / "requirements.txt").write_text("", encoding="utf-8")
+    snapshot = ProjectSnapshot(
+        project_root=tmp_path,
+        dependencies=[
+            DependencyRecord(
+                name="pillow",
+                display_name="pillow",
+                status=DependencyStatus.UNDECLARED,
+                installed_version="13.0.0",
+                imported_as=["PIL"],
+            )
+        ],
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test() as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await pilot.press("3")
+        await pilot.press("d")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+    assert (tmp_path / "requirements.txt").read_text(encoding="utf-8").strip() == "pillow==13.0.0"
+
+
+@pytest.mark.asyncio
+async def test_tui_version_picker_modal_opens_highlights_installed_and_closes(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+    from pyenvy.core.pypi_client import PyPIVersionsResult
+    from pyenvy.tui.widgets.version_modal import PackageVersionModal
+
+    snapshot = ProjectSnapshot(
+        project_root=tmp_path,
+        dependencies=[
+            DependencyRecord(
+                name="pillow",
+                display_name="pillow",
+                status=DependencyStatus.SYNCED,
+                declared_spec=">=12.0",
+                installed_version="13.0.0",
+                imported_as=["PIL"],
+            )
+        ],
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+
+    async def fake_fetch(pkg_name: str, include_prereleases: bool = False, timeout: float = 5.0):
+        versions = ["13.1.0rc1", "13.1.0", "13.0.0", "12.1.0"] if include_prereleases else ["13.1.0", "13.0.0", "12.1.0"]
+        return PyPIVersionsResult(package_name=pkg_name, versions=versions)
+
+    monkeypatch.setattr("pyenvy.tui.widgets.version_modal.fetch_package_versions", fake_fetch)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(100, 35)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        await pilot.press("3")
+        await pilot.press("enter")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        assert len(app.screen_stack) == 2
+        modal = app.screen
+        assert isinstance(modal, PackageVersionModal)
+        # Installed version "13.0.0" is at index 1 in ["13.1.0", "13.0.0", "12.1.0"]
+        assert modal.list_view.index == 1
+        assert modal._get_selected_version() == "13.0.0"
+
+        # Toggle pre-releases
+        await pilot.press("p")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert "13.1.0rc1" in modal._visible_versions
+
+        # Escape closes modal cleanly
+        await pilot.press("escape")
+        await pilot.pause()
+        assert len(app.screen_stack) == 1

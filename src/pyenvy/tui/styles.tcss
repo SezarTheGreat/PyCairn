@@ -151,3 +151,40 @@ ModalScreen {
     min-width: 12;
     content-align: center middle;
 }
+
+#version-modal-dialog {
+    width: 78;
+    height: 28;
+    max-height: 90%;
+}
+
+#version-meta {
+    height: auto;
+    margin-bottom: 1;
+    color: $text-muted;
+}
+
+#version-filter-input {
+    height: 3;
+    display: none;
+    margin-bottom: 1;
+}
+
+#version-filter-input.visible {
+    display: block;
+}
+
+#version-status {
+    height: 1;
+    margin-bottom: 0;
+}
+
+#version-list {
+    height: 1fr;
+    border: round $primary-darken-2;
+    margin: 1 0;
+}
+
+#version-modal-footer {
+    height: 1;
+}

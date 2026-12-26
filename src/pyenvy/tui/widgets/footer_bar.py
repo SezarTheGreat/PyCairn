@@ -33,7 +33,9 @@ class FooterBar(Static):
             ]
         else:
             specific = [
+                ("Enter", "versions"),
                 ("/", "filter"),
+                ("d", "declare"),
                 ("i", "install"),
                 ("u", "upgrade"),
                 ("x", "uninstall"),
