@@ -73,6 +73,7 @@ class PackageVersionModal(ModalScreen[tuple[str, str] | None]):
         Binding("slash", "show_filter", "Filter", show=False),
         Binding("p", "toggle_prereleases", "Pre-releases", show=False),
         Binding("d", "pin_selected", "Install & Pin", show=False),
+        Binding("y", "copy_first_location", "Copy Location", show=False),
     ]
 
     def __init__(self, dep: DependencyRecord) -> None:
@@ -112,6 +113,24 @@ class PackageVersionModal(ModalScreen[tuple[str, str] | None]):
                         header, summary = _format_advisory(vuln)
                         yield Static(header, classes="vuln-header-line")
                         yield Static(summary, classes="vuln-summary")
+            if self._dep.import_locations:
+                count = len(self._dep.import_locations)
+                loc_word = "location" if count == 1 else "locations"
+                with VerticalScroll(id="version-locations"):
+                    yield Static(
+                        f"Used In ({count} {loc_word}) [dim](y: copy first)[/]",
+                        classes="loc-section-title",
+                    )
+                    for loc in self._dep.import_locations:
+                        line_txt = Text()
+                        line_txt.append(f"{loc.file_path}:{loc.line_number}", style="bold cyan")
+                        line_txt.append(f"  ({loc.module_name})", style="dim")
+                        yield Static(line_txt, classes="loc-line")
+            else:
+                yield Static(
+                    "Used In: Not imported in project codebase.",
+                    id="version-locations-empty",
+                )
             yield Input(
                 placeholder="Filter versions (e.g. 2.3, Esc to clear)...",
                 id="version-filter-input",
@@ -119,11 +138,13 @@ class PackageVersionModal(ModalScreen[tuple[str, str] | None]):
             yield Static("Fetching versions from PyPI...", id="version-status")
             yield ListView(id="version-list")
             with Horizontal(id="version-modal-footer"):
+                loc_hint = "[bold cyan]y[/]:copy loc  " if self._dep.import_locations else ""
                 yield Static(
                     "[bold cyan]Enter[/]:install  "
                     "[bold cyan]d[/]:install & pin  "
                     "[bold cyan]/[/]:filter  "
                     "[bold cyan]p[/]:pre-releases  "
+                    f"{loc_hint}"
                     "[bold cyan]j/k[/]:move  "
                     "[bold cyan]Esc[/]:close",
                     id="version-footer-hints",
@@ -214,6 +235,14 @@ class PackageVersionModal(ModalScreen[tuple[str, str] | None]):
         ver = self._get_selected_version()
         if ver:
             self.dismiss(("pin", ver))
+
+    def action_copy_first_location(self) -> None:
+        if not self._dep.import_locations:
+            return
+        first = self._dep.import_locations[0]
+        ref = f"{first.file_path}:{first.line_number}"
+        self.app.copy_to_clipboard(ref)
+        self.notify(f"Copied: {ref}")
 
     def action_cancel_modal(self) -> None:
         self.dismiss(None)

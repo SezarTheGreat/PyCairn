@@ -28,3 +28,33 @@ def test_scan_handles_syntax_errors_gracefully(sample_project: Path) -> None:
     assert "SyntaxError" in result.errors[0].message
     # Valid files still scanned
     assert "yaml" in result.imports
+
+
+def test_scan_records_import_locations_and_deduplicates(tmp_path: Path) -> None:
+    src = tmp_path / "src" / "pkg"
+    src.mkdir(parents=True)
+    (src / "__init__.py").write_text("", encoding="utf-8")
+    (src / "mod.py").write_text(
+        "import os\n"
+        "import yaml, yaml.loader\n"
+        "from PIL import Image\n"
+        "from textual.widgets import Label, ListView, Static, Button\n",
+        encoding="utf-8",
+    )
+
+    result = scan_project_imports(tmp_path)
+    assert result.errors == []
+
+    # Same-line duplicate top-level imports deduplicated
+    assert len(result.locations["yaml"]) == 1
+    assert result.locations["yaml"][0].file_path == "src/pkg/mod.py"
+    assert result.locations["yaml"][0].line_number == 2
+    assert result.locations["yaml"][0].module_name == "yaml"
+
+    assert len(result.locations["PIL"]) == 1
+    assert result.locations["PIL"][0].line_number == 3
+    assert result.locations["PIL"][0].module_name == "PIL.Image"
+
+    assert len(result.locations["textual"]) == 1
+    assert result.locations["textual"][0].line_number == 4
+    assert result.locations["textual"][0].module_name == "textual.widgets (Label, ListView, Static, ...)"

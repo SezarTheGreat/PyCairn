@@ -153,13 +153,14 @@ ModalScreen {
 }
 
 #version-modal-dialog {
-    width: 78;
-    height: 28;
+    width: 82;
+    height: 32;
     max-height: 92%;
 }
 
 #version-modal-dialog.has-vulns {
-    height: 34;
+    height: 38;
+    max-height: 94%;
 }
 
 #version-meta {
@@ -170,10 +171,33 @@ ModalScreen {
 
 #version-vulns {
     height: auto;
-    max-height: 9;
+    max-height: 7;
     border: round $error;
     padding: 0 1;
     margin-bottom: 1;
+}
+
+#version-locations {
+    height: auto;
+    max-height: 7;
+    border: round $primary-darken-1;
+    padding: 0 1;
+    margin-bottom: 1;
+}
+
+#version-locations-empty {
+    height: 1;
+    margin-bottom: 1;
+    color: $text-muted;
+}
+
+.loc-section-title {
+    color: $accent;
+    text-style: bold;
+}
+
+.loc-line {
+    height: auto;
 }
 
 .vuln-section-title {
@@ -209,6 +233,7 @@ ModalScreen {
 
 #version-list {
     height: 1fr;
+    min-height: 6;
     border: round $primary-darken-2;
     margin: 1 0;
 }

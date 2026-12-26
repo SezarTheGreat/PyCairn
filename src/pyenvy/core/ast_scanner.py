@@ -9,7 +9,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pyenvy.core.models import ScanError
+from pyenvy.core.models import ImportLocation, ScanError
 
 SKIP_DIRS = frozenset(
     {
@@ -37,6 +37,7 @@ class AstScanResult:
     """Result of scanning all Python source files in a project."""
 
     imports: dict[str, list[Path]] = field(default_factory=dict)
+    locations: dict[str, list[ImportLocation]] = field(default_factory=dict)
     errors: list[ScanError] = field(default_factory=list)
     files_scanned: int = 0
 
@@ -104,11 +105,13 @@ def scan_project_imports(
     local_modules = discover_local_modules(root)
 
     imports: dict[str, list[Path]] = {}
+    locations: dict[str, list[ImportLocation]] = {}
     errors: list[ScanError] = []
     files_scanned = 0
 
     for py_file in _iter_python_files(root):
         rel_path = py_file.relative_to(root)
+        rel_posix = rel_path.as_posix()
         try:
             source = py_file.read_text(encoding="utf-8")
             tree = ast.parse(source, filename=str(py_file))
@@ -133,21 +136,65 @@ def scan_project_imports(
 
         files_scanned += 1
         file_imports: set[str] = set()
+        seen_file_locs: set[tuple[str, int]] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     top = alias.name.split(".", 1)[0]
-                    if top:
-                        file_imports.add(top)
+                    if not top:
+                        continue
+                    file_imports.add(top)
+                    if top == "__future__" or top in stdlib or top in local_modules:
+                        continue
+                    loc_key = (top, node.lineno)
+                    if loc_key not in seen_file_locs:
+                        seen_file_locs.add(loc_key)
+                        locations.setdefault(top, []).append(
+                            ImportLocation(
+                                file_path=rel_posix,
+                                line_number=node.lineno,
+                                module_name=alias.name,
+                            )
+                        )
             elif isinstance(node, ast.ImportFrom):
                 if node.level == 0 and node.module:
                     top = node.module.split(".", 1)[0]
-                    if top:
-                        file_imports.add(top)
+                    if not top:
+                        continue
+                    file_imports.add(top)
+                    if top == "__future__" or top in stdlib or top in local_modules:
+                        continue
+                    loc_key = (top, node.lineno)
+                    if loc_key not in seen_file_locs:
+                        seen_file_locs.add(loc_key)
+                        if len(node.names) == 1 and node.names[0].name != "*":
+                            mod_expr = f"{node.module}.{node.names[0].name}"
+                        elif len(node.names) > 1:
+                            names = [a.name for a in node.names]
+                            preview = ", ".join(names[:3])
+                            suffix = ", ..." if len(names) > 3 else ""
+                            mod_expr = f"{node.module} ({preview}{suffix})"
+                        else:
+                            mod_expr = node.module
+                        locations.setdefault(top, []).append(
+                            ImportLocation(
+                                file_path=rel_posix,
+                                line_number=node.lineno,
+                                module_name=mod_expr,
+                            )
+                        )
 
         for mod in file_imports:
             if mod == "__future__" or mod in stdlib or mod in local_modules:
                 continue
             imports.setdefault(mod, []).append(rel_path)
 
-    return AstScanResult(imports=imports, errors=errors, files_scanned=files_scanned)
+    for loc_list in locations.values():
+        loc_list.sort(key=lambda loc: (loc.file_path, loc.line_number))
+
+    return AstScanResult(
+        imports=imports,
+        locations=locations,
+        errors=errors,
+        files_scanned=files_scanned,
+    )

@@ -19,3 +19,7 @@ def test_cli_inspect_json(sample_project: Path) -> None:
     assert Path(payload["project_root"]) == sample_project.resolve()
     dep_names = {d["name"] for d in payload["dependencies"]}
     assert {"pyyaml", "requests", "opencv-python", "httpx"} <= dep_names
+    yaml_dep = next(d for d in payload["dependencies"] if d["name"] == "pyyaml")
+    assert yaml_dep["import_locations"] == [
+        {"file_path": "src/myapp/main.py", "line_number": 3, "module_name": "yaml"}
+    ]

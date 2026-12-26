@@ -540,3 +540,84 @@ async def test_tui_outdated_indicator_appears_and_clears_on_upgrade(
         assert "↑" not in str(deps_panel.table.get_row_at(0)[3])
         assert len(check_calls) == 2
         assert check_calls[1] == {"requests": "2.32.4"}
+
+
+@pytest.mark.asyncio
+async def test_tui_version_modal_shows_import_locations_and_empty_state(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pyenvy.core.models import (
+        DependencyRecord,
+        DependencyStatus,
+        ImportLocation,
+        ProjectSnapshot,
+    )
+    from pyenvy.core.pypi_client import PyPIVersionsResult
+    from pyenvy.tui.widgets.version_modal import PackageVersionModal
+
+    snapshot = ProjectSnapshot(
+        project_root=tmp_path,
+        dependencies=[
+            DependencyRecord(
+                name="pillow",
+                display_name="pillow",
+                status=DependencyStatus.SYNCED,
+                declared_spec=">=12.0",
+                installed_version="13.0.0",
+                imported_as=["PIL"],
+                import_locations=[
+                    ImportLocation(
+                        file_path="src/app.py",
+                        line_number=42,
+                        module_name="PIL.Image",
+                    )
+                ],
+            ),
+            DependencyRecord(
+                name="pytest-asyncio",
+                display_name="pytest-asyncio",
+                status=DependencyStatus.UNUSED,
+                declared_spec=">=0.24",
+                installed_version="1.5.0",
+            ),
+        ],
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+
+    async def fake_fetch(pkg_name: str, include_prereleases: bool = False, timeout: float = 5.0):
+        return PyPIVersionsResult(package_name=pkg_name, versions=["13.0.0", "1.5.0"])
+
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyenvy.tui.widgets.version_modal.fetch_package_versions", fake_fetch)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        # First row (pillow) has import locations
+        await pilot.press("3")
+        await pilot.press("enter")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        modal = app.screen
+        assert isinstance(modal, PackageVersionModal)
+        assert modal.query("#version-locations")
+        loc_line = modal.query_one(".loc-line")
+        assert "src/app.py:42" in str(loc_line.render())
+        assert "PIL.Image" in str(loc_line.render())
+        await pilot.press("escape")
+        await pilot.pause()
+
+        # Second row (pytest-asyncio) has no import locations
+        await pilot.press("j")
+        await pilot.press("enter")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        empty_modal = app.screen
+        assert isinstance(empty_modal, PackageVersionModal)
+        assert not empty_modal.query("#version-locations")
+        assert empty_modal.query("#version-locations-empty")
+        await pilot.press("escape")
+        await pilot.pause()

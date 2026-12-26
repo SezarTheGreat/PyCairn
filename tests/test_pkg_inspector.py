@@ -97,3 +97,11 @@ def test_reconcile_pil_pillow_undeclared(tmp_path: Path) -> None:
     assert by_name["pillow"].status == DependencyStatus.UNDECLARED
     assert by_name["pillow"].installed_version == "13.0.0"
     assert by_name["pillow"].imported_as == ["PIL"]
+    assert len(by_name["pillow"].import_locations) == 1
+    loc = by_name["pillow"].import_locations[0]
+    assert loc.file_path == "app.py"
+    assert loc.line_number == 1
+    assert loc.module_name == "PIL"
+    assert by_name["pillow"].to_dict()["import_locations"] == [
+        {"file_path": "app.py", "line_number": 1, "module_name": "PIL"}
+    ]

@@ -98,6 +98,18 @@ class VulnerabilityInfo:
 
 
 @dataclass(slots=True)
+class ImportLocation:
+    """Exact source file and line number where a package is imported."""
+
+    file_path: str
+    line_number: int
+    module_name: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return _serialize_value(asdict(self))
+
+
+@dataclass(slots=True)
 class DependencyRecord:
     """Reconciled state of a single third-party dependency."""
 
@@ -112,6 +124,7 @@ class DependencyRecord:
     note: str | None = None
     vulnerabilities: list[VulnerabilityInfo] = field(default_factory=list)
     latest_version: str | None = None
+    import_locations: list[ImportLocation] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return _serialize_value(asdict(self))

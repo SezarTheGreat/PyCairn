@@ -13,7 +13,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
 from pyenvy.core.ast_scanner import AstScanResult
-from pyenvy.core.models import DependencyRecord, DependencyStatus
+from pyenvy.core.models import DependencyRecord, DependencyStatus, ImportLocation
 
 # Fallback import-to-PyPI-package aliases when a package is NOT yet installed in the target env
 KNOWN_IMPORT_ALIASES: dict[str, str] = {
@@ -239,15 +239,23 @@ def reconcile_dependencies(
     manifest_present = bool(declared) if has_manifest is None else has_manifest
     self_norm = canonicalize_name(self_pkg_name) if self_pkg_name else None
 
-    # Map canonical package name -> imported module names and source files
+    # Map canonical package name -> imported module names, source files, and locations
     imported_by_pkg: dict[str, set[str]] = {}
     import_files_by_pkg: dict[str, set[Path]] = {}
+    import_locs_by_pkg: dict[str, dict[tuple[str, int], ImportLocation]] = {}
 
     for mod_name, files in scan_result.imports.items():
         dist_names = _resolve_import_to_dists(mod_name, probe, declared)
         for dist_norm in dist_names:
             imported_by_pkg.setdefault(dist_norm, set()).add(mod_name)
             import_files_by_pkg.setdefault(dist_norm, set()).update(files)
+
+    for mod_name, locs in scan_result.locations.items():
+        dist_names = _resolve_import_to_dists(mod_name, probe, declared)
+        for dist_norm in dist_names:
+            bucket = import_locs_by_pkg.setdefault(dist_norm, {})
+            for loc in locs:
+                bucket.setdefault((loc.file_path, loc.line_number), loc)
 
     all_pkgs: set[str] = set(declared.keys()) | set(imported_by_pkg.keys())
 
@@ -266,6 +274,10 @@ def reconcile_dependencies(
         inst = probe.distributions.get(pkg_norm)
         imp_mods = sorted(imported_by_pkg.get(pkg_norm, set()))
         imp_files = sorted(import_files_by_pkg.get(pkg_norm, set()))
+        imp_locs = sorted(
+            import_locs_by_pkg.get(pkg_norm, {}).values(),
+            key=lambda loc: (loc.file_path, loc.line_number),
+        )
 
         is_declared = decl is not None
         is_installed = inst is not None
@@ -310,6 +322,7 @@ def reconcile_dependencies(
                 imported_as=imp_mods,
                 imported_in=imp_files,
                 note=note,
+                import_locations=imp_locs,
             )
         )
 
