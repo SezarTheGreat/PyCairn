@@ -180,7 +180,10 @@ class PyenvyApp(App[None]):
             snapshot.environments, snapshot.active_env
         )
         self.query_one("#python-panel", PythonPanel).update_versions(
-            snapshot.python_versions
+            snapshot.python_versions,
+            active_python_version=(
+                snapshot.active_env.python_version if snapshot.active_env else None
+            ),
         )
         self.query_one("#deps-panel", DepsPanel).update_dependencies(
             snapshot.dependencies

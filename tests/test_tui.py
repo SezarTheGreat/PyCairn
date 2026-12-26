@@ -282,3 +282,73 @@ async def test_tui_vuln_audit_badge_persistence_and_modal(
         await pilot.pause()
         assert "vuln" not in str(deps_panel.border_title)
         assert "VULN" not in str(deps_panel.table.get_row_at(0)[1])
+
+
+@pytest.mark.asyncio
+async def test_tui_python_panel_marks_current_env_version(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pyenvy.core.models import EnvInfo, EnvKind, ProjectSnapshot, PythonVersionInfo
+    from pyenvy.tui.widgets.python_panel import PythonPanel, PythonVersionItem
+
+    active_env = EnvInfo(
+        name=".venv",
+        path=tmp_path / ".venv",
+        python_executable=tmp_path / ".venv" / "Scripts" / "python.exe",
+        python_version="3.15.3",
+        kind=EnvKind.UV,
+        is_active=True,
+    )
+    snapshot = ProjectSnapshot(
+        project_root=tmp_path,
+        environments=[active_env],
+        active_env=active_env,
+        python_versions=[
+            PythonVersionInfo(
+                key="cpython-3.15.3",
+                version="3.15.3",
+                implementation="cpython",
+                path=tmp_path / "py315",
+                installed=True,
+            ),
+            PythonVersionInfo(
+                key="cpython-3.14.7",
+                version="3.14.7",
+                implementation="cpython",
+                path=tmp_path / "py314",
+                installed=True,
+            ),
+            PythonVersionInfo(
+                key="pypy-3.10.14",
+                version="3.10.14",
+                implementation="pypy",
+                path=tmp_path / "pypy310",
+                installed=True,
+            ),
+        ],
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        py_panel = app.query_one("#python-panel", PythonPanel)
+        items = list(py_panel.list_view.children)
+        assert isinstance(items[0], PythonVersionItem)
+        assert isinstance(items[1], PythonVersionItem)
+        assert isinstance(items[2], PythonVersionItem)
+        assert items[0].in_current_env is True
+        assert items[1].in_current_env is False
+        rendered_0 = str(items[0].query_one("Label").render())
+        rendered_1 = str(items[1].query_one("Label").render())
+        rendered_2 = str(items[2].query_one("Label").render())
+        assert "[using in current env]" in rendered_0
+        assert "[using in current env]" not in rendered_1
+        assert "(cpython)" not in rendered_0
+        assert "(cpython)" not in rendered_1
+        assert "(pypy)" in rendered_2
+

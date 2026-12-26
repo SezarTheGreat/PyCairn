@@ -12,21 +12,25 @@ from pyenvy.core.models import PythonVersionInfo
 class PythonVersionItem(ListItem):
     """A single Python interpreter version row."""
 
-    def __init__(self, pv: PythonVersionInfo) -> None:
+    def __init__(self, pv: PythonVersionInfo, in_current_env: bool = False) -> None:
         self.version_info = pv
+        self.in_current_env = in_current_env
         text = Text()
         if pv.installed:
             text.append("● ", style="bold green")
         else:
             text.append("○ ", style="dim")
         text.append(pv.version, style="bold white" if pv.installed else "dim")
-        text.append(f" ({pv.implementation})", style="dim")
+        if pv.implementation and pv.implementation.lower() != "cpython":
+            text.append(f" ({pv.implementation})", style="dim")
         if pv.managed_by_uv:
             text.append(" [uv] [installed]", style="cyan")
         elif pv.installed:
             text.append(" [installed]", style="green")
         else:
             text.append(" [downloadable]", style="dim yellow")
+        if in_current_env:
+            text.append(" [using in current env]", style="bold cyan")
         super().__init__(Label(text))
 
 
@@ -59,13 +63,22 @@ class PythonPanel(Static):
             return self._versions[idx]
         return None
 
-    def update_versions(self, versions: list[PythonVersionInfo]) -> None:
+    def update_versions(
+        self,
+        versions: list[PythonVersionInfo],
+        active_python_version: str | None = None,
+    ) -> None:
         prev_idx = self.list_view.index or 0
         self._versions = versions
         lv = self.list_view
         lv.clear()
         for pv in versions:
-            lv.append(PythonVersionItem(pv))
+            in_current = (
+                pv.installed
+                and active_python_version is not None
+                and pv.version == active_python_version
+            )
+            lv.append(PythonVersionItem(pv, in_current_env=in_current))
         if versions:
             lv.index = min(prev_idx, len(versions) - 1)
 
