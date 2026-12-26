@@ -12,6 +12,9 @@ from pathlib import Path
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
+from pyenvy.core.env_detector import get_directory_size, is_external_env
+from pyenvy.core.models import EnvKind
+
 OutputCallback = Callable[[str], Awaitable[None] | None]
 
 
@@ -87,13 +90,32 @@ async def create_venv(
 async def delete_venv(
     venv_path: Path,
     on_output: OutputCallback | None = None,
+    project_root: Path | None = None,
 ) -> CommandResult:
-    """Safely delete a virtual environment directory (must contain pyvenv.cfg)."""
+    """Safely delete a project-local virtual or Conda environment directory."""
     resolved = venv_path.resolve()
-    if not (resolved / "pyvenv.cfg").is_file():
+    has_pyvenv = (resolved / "pyvenv.cfg").is_file()
+    has_conda_meta = (resolved / "conda-meta").is_dir()
+
+    if project_root is not None and is_external_env(resolved, project_root):
+        if has_conda_meta or "poetry" in str(resolved).lower() or has_pyvenv:
+            await _emit(
+                on_output,
+                f"[error] Refusing to delete external environment outside project root: {resolved}",
+            )
+            return CommandResult(command=["rm", str(resolved)], returncode=1)
+
+    if not has_pyvenv and not has_conda_meta:
         await _emit(
             on_output,
             f"[error] Refusing to delete {resolved}: pyvenv.cfg not found.",
+        )
+        return CommandResult(command=["rm", str(resolved)], returncode=1)
+
+    if has_conda_meta and project_root is None:
+        await _emit(
+            on_output,
+            f"[error] Refusing to delete external Conda environment without project_root check: {resolved}",
         )
         return CommandResult(command=["rm", str(resolved)], returncode=1)
 
@@ -114,6 +136,15 @@ async def install_python_version(
 ) -> CommandResult:
     """Install a Python interpreter version via `uv python install`."""
     return await run_uv_command(["python", "install", version], cwd=cwd, on_output=on_output)
+
+
+async def pin_python_version(
+    project_root: Path,
+    version: str,
+    on_output: OutputCallback | None = None,
+) -> CommandResult:
+    """Pin the project's Python version in `.python-version` via `uv python pin`."""
+    return await run_uv_command(["python", "pin", version], cwd=project_root, on_output=on_output)
 
 
 async def install_packages(
@@ -243,8 +274,150 @@ async def pin_package_version(
     return CommandResult(command=["pin", pinned_spec], returncode=1)
 
 
-def get_activate_command(venv_path: Path) -> str:
-    """Return the OS-appropriate shell activation command for a venv."""
+async def sync_environment(
+    project_root: Path,
+    venv_python: Path | None,
+    on_output: OutputCallback | None = None,
+) -> CommandResult:
+    """Sync the active venv with pyproject.toml (`uv sync`) or requirements.txt."""
+    if (project_root / "pyproject.toml").is_file():
+        return await run_uv_command(["sync"], cwd=project_root, on_output=on_output)
+
+    req_file = project_root / "requirements.txt"
+    if req_file.is_file():
+        if venv_python is None:
+            await _emit(on_output, "[error] No valid virtual environment selected.")
+            return CommandResult(command=["uv", "pip", "install", "-r", "requirements.txt"], returncode=1)
+        return await run_uv_command(
+            ["pip", "install", "--python", str(venv_python), "-r", "requirements.txt"],
+            cwd=project_root,
+            on_output=on_output,
+        )
+
+    await _emit(
+        on_output,
+        "[error] No pyproject.toml or requirements.txt found to sync.",
+    )
+    return CommandResult(command=["sync"], returncode=1)
+
+
+async def export_requirements(
+    project_root: Path,
+    venv_python: Path | None,
+    output_file: Path,
+    on_output: OutputCallback | None = None,
+) -> CommandResult:
+    """Export requirements via `uv export` (with uv.lock) or `uv pip freeze` (UTF-8, LF)."""
+    target = output_file if output_file.is_absolute() else project_root / output_file
+
+    if (project_root / "pyproject.toml").is_file() and (project_root / "uv.lock").is_file():
+        return await run_uv_command(
+            ["export", "--no-hashes", "-o", str(target)],
+            cwd=project_root,
+            on_output=on_output,
+        )
+
+    if venv_python is None:
+        await _emit(on_output, "[error] No valid virtual environment selected to freeze.")
+        return CommandResult(command=["uv", "pip", "freeze"], returncode=1)
+
+    captured_lines: list[str] = []
+
+    async def _capture(line: str) -> None:
+        if line.startswith("$ ") or line in {"[done]"} or line.startswith("[failed") or line.startswith("[error]"):
+            await _emit(on_output, line)
+            return
+        captured_lines.append(line)
+
+    res = await run_uv_command(
+        ["pip", "freeze", "--python", str(venv_python)],
+        cwd=project_root,
+        on_output=_capture,
+    )
+    if res.returncode != 0:
+        return res
+
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        content = ("\n".join(captured_lines) + "\n") if captured_lines else ""
+        target.write_text(content, encoding="utf-8", newline="\n")
+        await _emit(on_output, f"Wrote {len(captured_lines)} package(s) to {target.name}")
+    except OSError as exc:
+        await _emit(on_output, f"[error] Failed to write {target}: {exc}")
+        return CommandResult(command=res.command, returncode=1)
+
+    return res
+
+
+async def lock_project(
+    project_root: Path,
+    on_output: OutputCallback | None = None,
+) -> CommandResult:
+    """Generate or update `uv.lock` via `uv lock` when `pyproject.toml` exists."""
+    if not (project_root / "pyproject.toml").is_file():
+        await _emit(on_output, "[error] No pyproject.toml found to lock.")
+        return CommandResult(command=["uv", "lock"], returncode=1)
+    return await run_uv_command(["lock"], cwd=project_root, on_output=on_output)
+
+
+async def get_uv_cache_dir() -> Path | None:
+    """Return the path to uv's package cache directory, or None if unavailable."""
+    uv_bin = shutil.which("uv")
+    if not uv_bin:
+        return None
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            uv_bin,
+            "cache",
+            "dir",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        stdout, _ = await proc.communicate()
+        if proc.returncode == 0:
+            raw = stdout.decode("utf-8", errors="replace").strip()
+            return Path(raw) if raw else None
+    except OSError:
+        return None
+    return None
+
+
+async def get_uv_cache_info() -> tuple[Path | None, int | None]:
+    """Return (cache_dir, size_bytes) for uv's package cache."""
+    cache_dir = await get_uv_cache_dir()
+    if cache_dir is None:
+        return None, None
+    size = await asyncio.to_thread(get_directory_size, cache_dir)
+    return cache_dir, size
+
+
+async def prune_uv_cache(
+    cwd: Path,
+    on_output: OutputCallback | None = None,
+) -> CommandResult:
+    """Safely prune unused entries from uv's cache."""
+    return await run_uv_command(["cache", "prune"], cwd=cwd, on_output=on_output)
+
+
+async def clean_uv_cache(
+    cwd: Path,
+    on_output: OutputCallback | None = None,
+) -> CommandResult:
+    """Wipe uv's entire package cache."""
+    return await run_uv_command(["cache", "clean"], cwd=cwd, on_output=on_output)
+
+
+def get_activate_command(
+    venv_path: Path,
+    kind: EnvKind | None = None,
+    name: str | None = None,
+) -> str:
+    """Return the OS- and manager-appropriate shell activation command for an env."""
+    is_conda = kind == EnvKind.CONDA or (venv_path / "conda-meta").is_dir()
+    if is_conda:
+        if name and os.sep not in name and "/" not in name and not name.startswith("."):
+            return f"conda activate {name}"
+        return f'conda activate "{venv_path}"'
     if os.name == "nt":
         return f'& "{venv_path / "Scripts" / "Activate.ps1"}"'
     return f'source "{venv_path / "bin" / "activate"}"'

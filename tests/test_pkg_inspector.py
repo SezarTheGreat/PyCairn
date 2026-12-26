@@ -105,3 +105,29 @@ def test_reconcile_pil_pillow_undeclared(tmp_path: Path) -> None:
     assert by_name["pillow"].to_dict()["import_locations"] == [
         {"file_path": "app.py", "line_number": 1, "module_name": "PIL"}
     ]
+
+
+def test_reconcile_ignore_unused_marks_ignored(sample_project: Path) -> None:
+    declared = parse_declared_dependencies(sample_project)
+    scan_result = scan_project_imports(sample_project)
+    probe = EnvPackageProbe(
+        python_version="3.12.4",
+        distributions={
+            "pyyaml": InstalledDist(name="PyYAML", version="6.0.2"),
+            "requests": InstalledDist(name="requests", version="2.32.3"),
+        },
+        packages_distributions={"yaml": ["pyyaml"]},
+    )
+
+    records = reconcile_dependencies(
+        declared,
+        probe,
+        scan_result,
+        has_manifest=True,
+        ignore_unused={"Requests"},
+    )
+    by_name = {r.name: r for r in records}
+    assert by_name["requests"].status == DependencyStatus.IGNORED
+    assert by_name["requests"].note == "ignored via config"
+    # IGNORED sorts after SYNCED
+    assert records[-1].name == "requests"

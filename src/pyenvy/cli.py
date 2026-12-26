@@ -127,6 +127,7 @@ def inspect(
         DependencyStatus.MISSING: "red",
         DependencyStatus.UNDECLARED: "dark_orange",
         DependencyStatus.UNUSED: "yellow",
+        DependencyStatus.IGNORED: "dim",
     }
     for dep in snapshot.dependencies:
         style = status_styles[dep.status]
@@ -140,6 +141,8 @@ def inspect(
         )
     console.print(dep_table)
 
+    if snapshot.config_warning:
+        console.print(f"\n[yellow]Config warning:[/] {snapshot.config_warning}")
     if snapshot.scan_errors:
         console.print(
             f"\n[yellow]Warning:[/] {len(snapshot.scan_errors)} file(s) had AST scan errors."

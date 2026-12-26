@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import ast
+import fnmatch
 import os
 import sys
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -77,18 +79,38 @@ def discover_local_modules(project_root: Path) -> set[str]:
     return local_names
 
 
-def _iter_python_files(project_root: Path) -> list[Path]:
+def _is_ignored_dir(
+    dir_name: str,
+    rel_posix: str,
+    extra_patterns: tuple[str, ...],
+) -> bool:
+    if dir_name in SKIP_DIRS or dir_name.startswith("."):
+        return True
+    return any(
+        fnmatch.fnmatch(dir_name, pat) or fnmatch.fnmatch(rel_posix, pat)
+        for pat in extra_patterns
+    )
+
+
+def _iter_python_files(
+    project_root: Path,
+    extra_ignore_dirs: Iterable[str] | None = None,
+) -> list[Path]:
+    patterns = tuple(p.replace("\\", "/") for p in (extra_ignore_dirs or ()))
     py_files: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(project_root):
         current = Path(dirpath)
-        # Prune skipped directories and any virtual environments
-        dirnames[:] = [
-            d
-            for d in dirnames
-            if d not in SKIP_DIRS
-            and not d.startswith(".")
-            and not (current / d / "pyvenv.cfg").is_file()
-        ]
+        # Prune skipped directories, user-configured ignores, and virtual environments
+        kept: list[str] = []
+        for d in dirnames:
+            child = current / d
+            rel_posix = child.relative_to(project_root).as_posix()
+            if _is_ignored_dir(d, rel_posix, patterns):
+                continue
+            if (child / "pyvenv.cfg").is_file():
+                continue
+            kept.append(d)
+        dirnames[:] = kept
         for fname in filenames:
             if fname.endswith(".py"):
                 py_files.append(current / fname)
@@ -98,6 +120,7 @@ def _iter_python_files(project_root: Path) -> list[Path]:
 def scan_project_imports(
     project_root: Path,
     stdlib_names: frozenset[str] | set[str] | None = None,
+    extra_ignore_dirs: Iterable[str] | None = None,
 ) -> AstScanResult:
     """Scan all .py files in project_root and return third-party top-level imports."""
     root = project_root.resolve()
@@ -109,7 +132,7 @@ def scan_project_imports(
     errors: list[ScanError] = []
     files_scanned = 0
 
-    for py_file in _iter_python_files(root):
+    for py_file in _iter_python_files(root, extra_ignore_dirs=extra_ignore_dirs):
         rel_path = py_file.relative_to(root)
         rel_posix = rel_path.as_posix()
         try:

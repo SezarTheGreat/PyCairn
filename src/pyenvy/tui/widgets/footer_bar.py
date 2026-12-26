@@ -25,10 +25,12 @@ class FooterBar(Static):
                 ("d", "delete"),
                 ("a", "activate"),
                 ("c", "copy cmd"),
+                ("C", "cache"),
             ]
         elif panel_id == "python-panel":
             specific = [
                 ("i", "install python"),
+                ("P", "pin"),
                 ("p", "toggle all"),
             ]
         else:
@@ -37,7 +39,9 @@ class FooterBar(Static):
                 ("/", "filter"),
                 ("A", "audit"),
                 ("t", "tree"),
+                ("e", "sync/export"),
                 ("d", "declare"),
+                ("I", "ignore"),
                 ("i", "install"),
                 ("u", "upgrade"),
                 ("x", "uninstall"),

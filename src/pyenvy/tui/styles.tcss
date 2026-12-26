@@ -268,3 +268,47 @@ ModalScreen {
 #tree-modal-footer {
     height: 1;
 }
+
+#sync-modal-dialog {
+    width: 68;
+    height: auto;
+    max-height: 80%;
+}
+
+#sync-manifests {
+    height: 1;
+    margin-bottom: 1;
+}
+
+#sync-action-list {
+    height: auto;
+    min-height: 5;
+    border: round $primary-darken-2;
+    margin-bottom: 1;
+}
+
+#sync-modal-footer {
+    height: 1;
+}
+
+#cache-modal-dialog {
+    width: 72;
+    height: auto;
+    max-height: 80%;
+}
+
+#cache-info {
+    height: auto;
+    margin-bottom: 1;
+}
+
+#cache-action-list {
+    height: auto;
+    min-height: 4;
+    border: round $primary-darken-2;
+    margin-bottom: 1;
+}
+
+#cache-modal-footer {
+    height: 1;
+}

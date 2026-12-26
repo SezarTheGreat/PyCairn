@@ -74,7 +74,7 @@ async def watch_project(
             continue
 
         is_manifest_or_env = any(
-            p.name in {"pyproject.toml", "pyvenv.cfg", "uv.lock"}
+            p.name in {"pyproject.toml", "pyvenv.cfg", "uv.lock", ".python-version", ".pyenvy.toml"}
             or (p.name.startswith("requirements") and p.suffix == ".txt")
             or "site-packages" in p.parts
             or ".venv" in p.parts

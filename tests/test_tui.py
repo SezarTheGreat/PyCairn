@@ -69,6 +69,8 @@ async def test_help_modal_opens_and_closes(sample_project: Path) -> None:
         assert len(app.screen_stack) == 1
 
 
+
+
 @pytest.mark.asyncio
 async def test_tui_declare_undeclared_dependency(tmp_path: Path, monkeypatch) -> None:
     from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
@@ -160,6 +162,8 @@ async def test_tui_version_picker_modal_opens_highlights_installed_and_closes(
         await pilot.press("escape")
         await pilot.pause()
         assert len(app.screen_stack) == 1
+
+
 
 
 @pytest.mark.asyncio
@@ -433,6 +437,8 @@ async def test_tui_dep_tree_modal_toggle_and_close(tmp_path: Path, monkeypatch) 
         assert len(app.screen_stack) == 1
 
 
+
+
 @pytest.mark.asyncio
 async def test_tui_dep_tree_missing_pkg_shows_warning(tmp_path: Path, monkeypatch) -> None:
     from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
@@ -621,3 +627,340 @@ async def test_tui_version_modal_shows_import_locations_and_empty_state(
         assert empty_modal.query("#version-locations-empty")
         await pilot.press("escape")
         await pilot.pause()
+
+
+@pytest.mark.asyncio
+async def test_tui_python_pin_badge_mismatch_and_shift_p(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pyenvy.core.env_manager import CommandResult
+    from pyenvy.core.models import EnvInfo, EnvKind, ProjectSnapshot, PythonVersionInfo
+    from pyenvy.tui.widgets.header_bar import HeaderBar
+    from pyenvy.tui.widgets.python_panel import PythonPanel, PythonVersionItem
+
+    pinned = {"ver": "3.14"}
+    pin_calls: list[str] = []
+
+    active_env = EnvInfo(
+        name=".venv",
+        path=tmp_path / ".venv",
+        python_executable=tmp_path / ".venv" / "Scripts" / "python.exe",
+        python_version="3.15.3",
+        kind=EnvKind.UV,
+        is_active=True,
+    )
+
+    def fake_snapshot(**kwargs) -> ProjectSnapshot:
+        return ProjectSnapshot(
+            project_root=tmp_path,
+            environments=[active_env],
+            active_env=active_env,
+            python_versions=[
+                PythonVersionInfo(
+                    key="cpython-3.15.3",
+                    version="3.15.3",
+                    implementation="cpython",
+                    path=tmp_path / "py315",
+                    installed=True,
+                ),
+                PythonVersionInfo(
+                    key="cpython-3.14.7",
+                    version="3.14.7",
+                    implementation="cpython",
+                    path=tmp_path / "py314",
+                    installed=True,
+                ),
+            ],
+            uv_available=True,
+            uv_version="uv 0.11.32",
+            pinned_python_version=pinned["ver"],
+        )
+
+    async def fake_pin(project_root: Path, version: str, on_output=None) -> CommandResult:
+        pin_calls.append(version)
+        pinned["ver"] = version
+        return CommandResult(command=["uv", "python", "pin", version], returncode=0)
+
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", fake_snapshot)
+    monkeypatch.setattr("pyenvy.tui.app.pin_python_version", fake_pin)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        header = app.query_one("#header-bar", HeaderBar)
+        assert "PIN: 3.14 (mismatch)" in str(header.render())
+
+        py_panel = app.query_one("#python-panel", PythonPanel)
+        items = list(py_panel.list_view.children)
+        assert isinstance(items[1], PythonVersionItem)
+        assert items[1].is_pinned is True
+        assert "[pinned]" in str(items[1].query_one("Label").render())
+
+        # Focus Panel [2] and press Shift+P on 3.15.3 to pin it
+        await pilot.press("2")
+        await pilot.press("P")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        assert pin_calls == ["3.15.3"]
+        header_after = str(header.render())
+        assert "PIN: 3.15.3" in header_after
+        assert "mismatch" not in header_after
+
+
+@pytest.mark.asyncio
+async def test_tui_sync_modal_opens_detects_manifests_and_confirms_overwrite(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from conftest import create_fake_venv
+    from pyenvy.core.env_manager import CommandResult
+    from pyenvy.core.models import EnvInfo, EnvKind, ProjectSnapshot
+    from pyenvy.tui.screens.modals import ConfirmModal, InputModal
+    from pyenvy.tui.widgets.sync_modal import ManifestSyncModal
+
+    (tmp_path / "requirements.txt").write_text("rich==15.0.0\n", encoding="utf-8")
+    py_exe = create_fake_venv(tmp_path / ".venv", version="3.12.4", uv=True)
+    active_env = EnvInfo(
+        name=".venv",
+        path=tmp_path / ".venv",
+        python_executable=py_exe,
+        python_version="3.12.4",
+        kind=EnvKind.UV,
+        is_active=True,
+    )
+    snapshot = ProjectSnapshot(
+        project_root=tmp_path,
+        environments=[active_env],
+        active_env=active_env,
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+    exported: list[Path] = []
+
+    async def fake_export(project_root: Path, venv_python, output_file: Path, on_output=None):
+        exported.append(output_file)
+        return CommandResult(command=["uv", "pip", "freeze"], returncode=0)
+
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyenvy.tui.app.export_requirements", fake_export)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        await pilot.press("3")
+        await pilot.press("e")
+        await pilot.pause()
+        assert isinstance(app.screen, ManifestSyncModal)
+        assert app.screen.has_pyproject is False
+        assert app.screen.has_requirements is True
+        assert app.screen._actions["lock"].enabled is False
+        assert app.screen._actions["sync"].enabled is True
+
+        # Trigger export -> opens InputModal (pre-filled with requirements.txt)
+        await pilot.press("2")
+        await pilot.pause()
+        assert isinstance(app.screen, InputModal)
+
+        # Submitting existing filename opens ConfirmModal
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, ConfirmModal)
+
+        # Confirm overwrite
+        await pilot.click("#ok-btn")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        assert exported == [tmp_path / "requirements.txt"]
+
+        # Re-open and close cleanly on Esc
+        await pilot.press("e")
+        await pilot.pause()
+        assert isinstance(app.screen, ManifestSyncModal)
+        await pilot.press("escape")
+        await pilot.pause()
+        assert len(app.screen_stack) == 1
+
+
+
+@pytest.mark.asyncio
+async def test_tui_env_sizes_populate_and_cache_modal_opens_closes(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from conftest import create_fake_venv
+    from pyenvy.core.models import EnvInfo, EnvKind, ProjectSnapshot
+    from pyenvy.tui.widgets.cache_modal import CacheCleanupModal
+    from pyenvy.tui.widgets.env_panel import EnvItem, EnvPanel
+
+    py_exe = create_fake_venv(tmp_path / ".venv", version="3.15.3", uv=True)
+    active_env = EnvInfo(
+        name=".venv",
+        path=tmp_path / ".venv",
+        python_executable=py_exe,
+        python_version="3.15.3",
+        kind=EnvKind.UV,
+        is_active=True,
+    )
+    snapshot = ProjectSnapshot(
+        project_root=tmp_path,
+        environments=[active_env],
+        active_env=active_env,
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+
+    async def fake_cache_info():
+        return tmp_path / "uv-cache", 256 * 1024 * 1024
+
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyenvy.tui.app.get_directory_size", lambda p: 148 * 1024 * 1024)
+    monkeypatch.setattr("pyenvy.tui.widgets.cache_modal.get_uv_cache_info", fake_cache_info)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        env_panel = app.query_one("#env-panel", EnvPanel)
+        item = list(env_panel.list_view.children)[0]
+        assert isinstance(item, EnvItem)
+        assert "148 MB" in str(item.query_one("Label").render())
+
+        # Press Shift+C in Panel [1] to open CacheCleanupModal
+        await pilot.press("1")
+        await pilot.press("C")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        assert isinstance(app.screen, CacheCleanupModal)
+        info_txt = str(app.screen.query_one("#cache-info").render())
+        assert "256 MB" in info_txt
+
+        await pilot.press("escape")
+        await pilot.pause()
+        assert len(app.screen_stack) == 1
+
+
+@pytest.mark.asyncio
+async def test_tui_conda_and_poetry_badges_and_delete_guard(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pyenvy.core.models import EnvInfo, EnvKind, ProjectSnapshot
+    from pyenvy.tui.widgets.env_panel import EnvItem, EnvPanel
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    ext_conda = tmp_path / "conda_envs" / "ml-env"
+    (ext_conda / "conda-meta").mkdir(parents=True)
+    ext_poetry = tmp_path / "poetry" / "proj-py312"
+    ext_poetry.mkdir(parents=True)
+
+    conda_env = EnvInfo(
+        name="ml-env",
+        path=ext_conda,
+        python_executable=ext_conda / "python.exe",
+        python_version="3.11.9",
+        kind=EnvKind.CONDA,
+        is_active=True,
+    )
+    poetry_env = EnvInfo(
+        name="proj-py312",
+        path=ext_poetry,
+        python_executable=ext_poetry / "Scripts" / "python.exe",
+        python_version="3.12.4",
+        kind=EnvKind.POETRY,
+        is_active=False,
+    )
+    snapshot = ProjectSnapshot(
+        project_root=proj,
+        environments=[conda_env, poetry_env],
+        active_env=conda_env,
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+
+    app = PyenvyApp(project_root=proj, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        env_panel = app.query_one("#env-panel", EnvPanel)
+        items = list(env_panel.list_view.children)
+        assert isinstance(items[0], EnvItem)
+        assert isinstance(items[1], EnvItem)
+        assert "[conda]" in str(items[0].query_one("Label").render())
+        assert "[poetry]" in str(items[1].query_one("Label").render())
+
+        # Pressing d on external Conda env must NOT open ConfirmModal
+        await pilot.press("1")
+        await pilot.press("d")
+        await pilot.pause()
+        assert len(app.screen_stack) == 1
+        assert app.query_one("#command-log-panel", CommandLogPanel).has_class("visible")
+
+
+@pytest.mark.asyncio
+async def test_tui_shift_i_ignores_unused_and_respects_check_outdated_false(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pyenvy.core.config import load_config
+    from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+    from pyenvy.tui.widgets.deps_panel import DepsPanel
+
+    outdated_called = False
+
+    def fake_check_outdated(pkgs, **kw):
+        nonlocal outdated_called
+        outdated_called = True
+        return {}
+
+    def fake_snapshot(**kwargs) -> ProjectSnapshot:
+        cfg = load_config(tmp_path)
+        status = (
+            DependencyStatus.IGNORED
+            if "pytest-asyncio" in cfg.ignore_unused
+            else DependencyStatus.UNUSED
+        )
+        return ProjectSnapshot(
+            project_root=tmp_path,
+            dependencies=[
+                DependencyRecord(
+                    name="pytest-asyncio",
+                    display_name="pytest-asyncio",
+                    status=status,
+                    declared_spec=">=0.24",
+                    installed_version="1.5.0",
+                )
+            ],
+            uv_available=True,
+            uv_version="uv 0.11.32",
+            check_outdated=False,
+        )
+
+    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", fake_snapshot)
+    monkeypatch.setattr("pyenvy.tui.app.check_outdated_packages", fake_check_outdated)
+
+    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        assert outdated_called is False
+        deps_panel = app.query_one("#deps-panel", DepsPanel)
+        assert "1 unused" in str(deps_panel.border_title)
+
+        await pilot.press("3")
+        await pilot.press("I")
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        assert (tmp_path / ".pyenvy.toml").is_file()
+        assert "0 unused" in str(deps_panel.border_title)
+        assert "1 ignored" in str(deps_panel.border_title)
+        assert "IGNORED" in str(deps_panel.table.get_row_at(0)[1])

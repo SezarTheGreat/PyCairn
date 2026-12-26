@@ -9,7 +9,8 @@ from textual.binding import Binding
 from textual.message import Message
 from textual.widgets import Label, ListItem, ListView, Static
 
-from pyenvy.core.models import EnvInfo
+from pyenvy.core.env_detector import format_size
+from pyenvy.core.models import EnvInfo, EnvKind
 
 
 class EnvItem(ListItem):
@@ -17,6 +18,13 @@ class EnvItem(ListItem):
 
     def __init__(self, env: EnvInfo, is_selected_target: bool) -> None:
         self.env_info = env
+        kind_styles = {
+            EnvKind.UV: "cyan",
+            EnvKind.CONDA: "green",
+            EnvKind.POETRY: "magenta",
+            EnvKind.VENV: "dim",
+            EnvKind.SYSTEM: "dim yellow",
+        }
         label_text = Text()
         if is_selected_target:
             label_text.append("▶ ", style="bold cyan")
@@ -28,7 +36,9 @@ class EnvItem(ListItem):
         label_text.append(env.name, style="bold white" if is_selected_target else "white")
         ver = env.python_version or "?"
         label_text.append(f" ({ver})", style="cyan")
-        label_text.append(f" [{env.kind.value}]", style="dim")
+        label_text.append(f" [{env.kind.value}]", style=kind_styles.get(env.kind, "dim"))
+        if env.size_bytes is not None:
+            label_text.append(f" • {format_size(env.size_bytes)}", style="dim")
         if env.is_broken:
             label_text.append(" BROKEN", style="bold red")
         super().__init__(Label(label_text))

@@ -12,31 +12,49 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.widgets import DataTable
 
+from pyenvy.core.config import add_ignored_unused_package
+from pyenvy.core.env_detector import format_size, get_directory_size, is_external_env
 from pyenvy.core.env_manager import (
     build_activated_subshell_env,
+    clean_uv_cache,
     create_venv,
     declare_package,
     delete_venv,
+    export_requirements,
     get_activate_command,
     get_activated_subshell_command,
+    get_uv_cache_info,
     install_packages,
     install_python_version,
+    lock_project,
     pin_package_version,
+    pin_python_version,
+    prune_uv_cache,
+    sync_environment,
     uninstall_packages,
 )
-from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot, VulnerabilityInfo
+from pyenvy.core.models import (
+    DependencyRecord,
+    DependencyStatus,
+    EnvInfo,
+    EnvKind,
+    ProjectSnapshot,
+    VulnerabilityInfo,
+)
 from pyenvy.core.pypi_client import check_outdated_packages
 from pyenvy.core.snapshot import build_snapshot
 from pyenvy.core.vuln_auditor import audit_installed_packages
 from pyenvy.core.watcher import watch_project
 from pyenvy.tui.screens.modals import ConfirmModal, CreateVenvModal, HelpModal, InputModal
 from pyenvy.tui.terminal_title import get_terminal_title, set_terminal_title
+from pyenvy.tui.widgets.cache_modal import CacheCleanupModal
 from pyenvy.tui.widgets.command_log import CommandLogPanel
 from pyenvy.tui.widgets.deps_panel import DepsPanel
 from pyenvy.tui.widgets.env_panel import EnvPanel
 from pyenvy.tui.widgets.footer_bar import FooterBar
 from pyenvy.tui.widgets.header_bar import HeaderBar
 from pyenvy.tui.widgets.python_panel import PythonPanel
+from pyenvy.tui.widgets.sync_modal import ManifestSyncModal
 from pyenvy.tui.widgets.tree_modal import DependencyTreeModal
 from pyenvy.tui.widgets.version_modal import PackageVersionModal
 
@@ -60,16 +78,20 @@ class PyenvyApp(App[None]):
         Binding("l", "toggle_log", "Toggle Log", show=False),
         Binding("question_mark", "show_help", "Help", show=False),
         Binding("p", "toggle_all_pythons", "All Pythons", show=False),
+        Binding("P", "pin_selected_python", "Pin Python", show=False),
         Binding("n", "new_venv", "New Venv", show=False),
         Binding("d", "context_d", "Delete / Declare", show=False),
         Binding("a", "activate_subshell", "Activate", show=False),
         Binding("A", "audit_vulnerabilities", "Audit", show=False),
         Binding("c", "copy_activate_cmd", "Copy Activate", show=False),
+        Binding("C", "open_cache_modal", "uv Cache", show=False),
         Binding("i", "context_install", "Install", show=False),
+        Binding("I", "ignore_selected_pkg", "Ignore Unused", show=False),
         Binding("u", "upgrade_selected_pkg", "Upgrade", show=False),
         Binding("x", "uninstall_selected_pkg", "Uninstall", show=False),
         Binding("s", "sync_missing_pkgs", "Sync Missing", show=False),
         Binding("t", "open_dep_tree", "Dependency Tree", show=False),
+        Binding("e", "open_sync_modal", "Manifest & Sync", show=False),
     ]
 
     _PANEL_ORDER = ("env-panel", "python-panel", "deps-panel")
@@ -88,6 +110,8 @@ class PyenvyApp(App[None]):
         self._original_terminal_title: str | None = None
         self._audit_cache: dict[tuple[str, str], list[VulnerabilityInfo]] = {}
         self._outdated_cache: dict[tuple[str, str], str | None] = {}
+        self._env_size_cache: dict[Path, int] = {}
+        self._last_config_warning: str | None = None
 
     def compose(self) -> ComposeResult:
         yield HeaderBar(id="header-bar")
@@ -174,6 +198,14 @@ class PyenvyApp(App[None]):
             else:
                 dep.latest_version = None
 
+    def _overlay_env_sizes(self, envs: list[EnvInfo]) -> None:
+        for env in envs:
+            env.size_bytes = self._env_size_cache.get(env.path)
+
+    def _invalidate_env_size(self, env_path: Path | None) -> None:
+        if env_path is not None:
+            self._env_size_cache.pop(env_path.resolve(), None)
+
     def _apply_snapshot(self, snapshot: ProjectSnapshot) -> None:
         self.snapshot = snapshot
         if snapshot.active_env:
@@ -184,6 +216,7 @@ class PyenvyApp(App[None]):
         set_terminal_title(self.title, getattr(self, "_driver", None))
         self._overlay_audit_results(snapshot.dependencies)
         self._overlay_outdated_results(snapshot.dependencies)
+        self._overlay_env_sizes(snapshot.environments)
 
         self.query_one("#header-bar", HeaderBar).update_from_snapshot(
             snapshot, watching=self._watching, busy=False
@@ -196,10 +229,18 @@ class PyenvyApp(App[None]):
             active_python_version=(
                 snapshot.active_env.python_version if snapshot.active_env else None
             ),
+            pinned_python_version=snapshot.pinned_python_version,
         )
         self.query_one("#deps-panel", DepsPanel).update_dependencies(
             snapshot.dependencies
         )
+
+        if snapshot.config_warning and snapshot.config_warning != self._last_config_warning:
+            self._last_config_warning = snapshot.config_warning
+            self._log(f"[warning] {snapshot.config_warning}")
+            self.notify(snapshot.config_warning, severity="warning")
+        elif not snapshot.config_warning:
+            self._last_config_warning = None
 
         unchecked = {
             dep.name: dep.installed_version
@@ -207,8 +248,31 @@ class PyenvyApp(App[None]):
             if dep.installed_version
             and (dep.name, dep.installed_version) not in self._outdated_cache
         }
-        if unchecked:
+        if snapshot.check_outdated and unchecked:
             self._run_outdated_check(unchecked)
+
+        unsized_envs = [
+            env.path
+            for env in snapshot.environments
+            if not env.is_broken and env.path not in self._env_size_cache
+        ]
+        if unsized_envs:
+            self._run_env_size_scan(unsized_envs)
+
+    @work(thread=True, exclusive=True, group="env_sizes")
+    def _run_env_size_scan(self, paths: list[Path]) -> None:
+        sizes: dict[Path, int] = {}
+        for p in paths:
+            sizes[p] = get_directory_size(p)
+        self.call_from_thread(self._apply_env_sizes, sizes)
+
+    def _apply_env_sizes(self, sizes: dict[Path, int]) -> None:
+        self._env_size_cache.update(sizes)
+        if self.snapshot is not None:
+            self._overlay_env_sizes(self.snapshot.environments)
+            self.query_one("#env-panel", EnvPanel).update_envs(
+                self.snapshot.environments, self.snapshot.active_env
+            )
 
     @work(thread=True, exclusive=True, group="outdated")
     def _run_outdated_check(self, unchecked: dict[str, str]) -> None:
@@ -342,6 +406,28 @@ class PyenvyApp(App[None]):
         self.include_downloadable_pythons = not self.include_downloadable_pythons
         self.refresh_snapshot()
 
+    def action_pin_selected_python(self) -> None:
+        if self.active_panel_id != "python-panel":
+            return
+        pv = self.query_one("#python-panel", PythonPanel).get_highlighted_version()
+        if pv is None:
+            return
+        self._run_pin_python(pv.version)
+
+    @work(group="uv_cmd")
+    async def _run_pin_python(self, version: str) -> None:
+        self.command_log.show()
+        res = await pin_python_version(
+            self.project_root,
+            version,
+            on_output=self._log,
+        )
+        if res.returncode == 0:
+            self.notify(f"Pinned Python {version} (.python-version)")
+            self.refresh_snapshot()
+        else:
+            self.notify(f"Failed to pin Python {version}", severity="error")
+
     def on_env_panel_env_selected(self, event: EnvPanel.EnvSelected) -> None:
         self.selected_env_path = event.env_path
         self.refresh_snapshot()
@@ -386,6 +472,7 @@ class PyenvyApp(App[None]):
             on_output=self._log,
         )
         if res.returncode == 0:
+            self._invalidate_env_size(self.selected_env_path)
             self.notify(f"Pinned {package}=={version}")
             self.refresh_snapshot()
         else:
@@ -439,7 +526,9 @@ class PyenvyApp(App[None]):
             on_output=self._log,
         )
         if res.returncode == 0:
-            self.selected_env_path = (self.project_root / name).resolve()
+            new_path = (self.project_root / name).resolve()
+            self._invalidate_env_size(new_path)
+            self.selected_env_path = new_path
             self.notify(f"Created venv: {name}")
             self.refresh_snapshot()
         else:
@@ -454,6 +543,17 @@ class PyenvyApp(App[None]):
     def _delete_selected_venv(self) -> None:
         env = self.query_one("#env-panel", EnvPanel).get_highlighted_env()
         if env is None:
+            return
+        if env.kind in (EnvKind.CONDA, EnvKind.POETRY) and is_external_env(
+            env.path, self.project_root
+        ):
+            msg = (
+                f"Refusing to delete external {env.kind.value} environment "
+                f"outside project root: {env.path}"
+            )
+            self.command_log.show()
+            self._log(f"[warning] {msg}")
+            self.notify(msg, severity="warning")
             return
 
         def _on_confirm(confirmed: bool) -> None:
@@ -484,6 +584,7 @@ class PyenvyApp(App[None]):
             on_output=self._log,
         )
         if res.returncode == 0:
+            self._invalidate_env_size(self.selected_env_path)
             self.notify(f"Declared {package}")
             self.refresh_snapshot()
         else:
@@ -492,8 +593,13 @@ class PyenvyApp(App[None]):
     @work
     async def _run_delete_venv(self, env_path: Path) -> None:
         self.command_log.show()
-        res = await delete_venv(env_path, on_output=self._log)
+        res = await delete_venv(
+            env_path,
+            on_output=self._log,
+            project_root=self.project_root,
+        )
         if res.returncode == 0:
+            self._invalidate_env_size(env_path)
             if self.selected_env_path == env_path:
                 self.selected_env_path = None
             self.notify(f"Deleted {env_path.name}")
@@ -507,6 +613,14 @@ class PyenvyApp(App[None]):
             env = self.snapshot.active_env
         if env is None or env.is_broken:
             self.notify("Select a valid virtual environment first.", severity="warning")
+            return
+
+        if env.kind == EnvKind.CONDA:
+            cmd = get_activate_command(env.path, kind=env.kind, name=env.name)
+            self.command_log.show()
+            self._log(f"[info] Conda environments require shell hooks. Run: {cmd}")
+            self._log("[info] If hooks are not enabled, run `conda init` once for your shell.")
+            self.notify(f"Run: {cmd}")
             return
 
         sub_env = build_activated_subshell_env(env.path)
@@ -525,9 +639,43 @@ class PyenvyApp(App[None]):
             env = self.snapshot.active_env
         if env is None:
             return
-        cmd = get_activate_command(env.path)
+        cmd = get_activate_command(env.path, kind=env.kind, name=env.name)
         self.copy_to_clipboard(cmd)
         self.notify(f"Copied: {cmd}")
+
+    def action_open_cache_modal(self) -> None:
+        if self.active_panel_id != "env-panel":
+            return
+
+        def _on_action(action: str | None) -> None:
+            if action in {"prune", "clean"}:
+                self._run_cache_cleanup(action)
+
+        self.push_screen(CacheCleanupModal(), _on_action)
+
+    @work(group="uv_cmd")
+    async def _run_cache_cleanup(self, action: str) -> None:
+        self.command_log.show()
+        _cache_dir, before_bytes = await get_uv_cache_info()
+        if action == "prune":
+            res = await prune_uv_cache(self.project_root, on_output=self._log)
+        else:
+            res = await clean_uv_cache(self.project_root, on_output=self._log)
+
+        if res.returncode == 0:
+            _cache_dir2, after_bytes = await get_uv_cache_info()
+            if before_bytes is not None and after_bytes is not None:
+                freed = max(0, before_bytes - after_bytes)
+                msg = (
+                    f"Reclaimed {format_size(freed)} "
+                    f"({format_size(before_bytes)} -> {format_size(after_bytes)})"
+                )
+            else:
+                msg = f"uv cache {action} completed."
+            self._log(msg)
+            self.notify(msg)
+        else:
+            self.notify(f"uv cache {action} failed (see log).", severity="error")
 
     def action_context_install(self) -> None:
         if self.active_panel_id == "python-panel":
@@ -582,6 +730,7 @@ class PyenvyApp(App[None]):
             on_output=self._log,
         )
         if res.returncode == 0:
+            self._invalidate_env_size(self.selected_env_path)
             self.notify(f"Installed: {', '.join(packages)}")
             self.refresh_snapshot()
         else:
@@ -626,6 +775,7 @@ class PyenvyApp(App[None]):
             on_output=self._log,
         )
         if res.returncode == 0:
+            self._invalidate_env_size(self.selected_env_path)
             self.notify(f"Uninstalled: {', '.join(packages)}")
             self.refresh_snapshot()
         else:
@@ -647,6 +797,26 @@ class PyenvyApp(App[None]):
             return
         self._run_pip_install(py_exe, missing, upgrade=False)
 
+    def action_ignore_selected_pkg(self) -> None:
+        if self.active_panel_id != "deps-panel":
+            return
+        dep = self.query_one("#deps-panel", DepsPanel).get_highlighted_dependency()
+        if dep is None:
+            return
+        if dep.status != DependencyStatus.UNUSED:
+            self.notify("Only UNUSED packages can be ignored with 'I'.")
+            return
+        try:
+            cfg_path = add_ignored_unused_package(self.project_root, dep.display_name)
+        except (ValueError, OSError) as exc:
+            self.command_log.show()
+            self._log(f"[error] {exc}")
+            self.notify(str(exc), severity="error")
+            return
+        self._log(f"Ignored '{dep.name}' in {cfg_path.name}")
+        self.notify(f"Ignored {dep.display_name} in {cfg_path.name}")
+        self.refresh_snapshot()
+
     def action_open_dep_tree(self) -> None:
         if self.active_panel_id != "deps-panel":
             return
@@ -662,3 +832,101 @@ class PyenvyApp(App[None]):
         if py_exe is None:
             return
         self.push_screen(DependencyTreeModal(dep, py_exe))
+
+    def action_open_sync_modal(self) -> None:
+        if self.active_panel_id != "deps-panel":
+            return
+        has_venv = bool(
+            self.snapshot and self.snapshot.active_env and not self.snapshot.active_env.is_broken
+        )
+
+        def _on_action(action: str | None) -> None:
+            if action is None:
+                return
+            py_exe = (
+                self.snapshot.active_env.python_executable
+                if (
+                    self.snapshot
+                    and self.snapshot.active_env
+                    and not self.snapshot.active_env.is_broken
+                )
+                else None
+            )
+            if action == "sync":
+                self._run_sync_env(py_exe)
+            elif action == "lock":
+                self._run_lock_project()
+            elif action == "export":
+                self._prompt_export_requirements(py_exe)
+
+        self.push_screen(ManifestSyncModal(self.project_root, has_venv=has_venv), _on_action)
+
+    def _prompt_export_requirements(self, py_exe: Path | None) -> None:
+        def _on_filename(filename: str | None) -> None:
+            if not filename:
+                return
+            target = Path(filename) if Path(filename).is_absolute() else self.project_root / filename
+            if target.exists():
+                def _on_confirm(confirmed: bool) -> None:
+                    if confirmed:
+                        self._run_export_requirements(py_exe, target)
+                    else:
+                        self._prompt_export_requirements(py_exe)
+
+                self.push_screen(
+                    ConfirmModal(
+                        "Overwrite File",
+                        f"[bold]{filename}[/] already exists.\nOverwrite it?",
+                        confirm_label="Overwrite",
+                    ),
+                    _on_confirm,
+                )
+            else:
+                self._run_export_requirements(py_exe, target)
+
+        self.push_screen(
+            InputModal(
+                "Export Requirements",
+                "Output filename:",
+                placeholder="requirements.txt",
+                initial_value="requirements.txt",
+                confirm_label="Export",
+            ),
+            _on_filename,
+        )
+
+    @work(group="uv_cmd")
+    async def _run_sync_env(self, py_exe: Path | None) -> None:
+        self.command_log.show()
+        res = await sync_environment(self.project_root, py_exe, on_output=self._log)
+        if res.returncode == 0:
+            self._invalidate_env_size(self.selected_env_path)
+            self.notify("Environment synced")
+            self.refresh_snapshot()
+        else:
+            self.notify("Sync failed (see log).", severity="error")
+
+    @work(group="uv_cmd")
+    async def _run_export_requirements(self, py_exe: Path | None, target: Path) -> None:
+        self.command_log.show()
+        res = await export_requirements(
+            self.project_root,
+            py_exe,
+            target,
+            on_output=self._log,
+        )
+        if res.returncode == 0:
+            self.notify(f"Exported {target.name}")
+            self.refresh_snapshot()
+        else:
+            self.notify("Export failed (see log).", severity="error")
+
+    @work(group="uv_cmd")
+    async def _run_lock_project(self) -> None:
+        self.command_log.show()
+        res = await lock_project(self.project_root, on_output=self._log)
+        if res.returncode == 0:
+            self.notify("Updated uv.lock")
+            self.refresh_snapshot()
+        else:
+            self.notify("uv lock failed (see log).", severity="error")

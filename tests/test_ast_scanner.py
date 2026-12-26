@@ -58,3 +58,18 @@ def test_scan_records_import_locations_and_deduplicates(tmp_path: Path) -> None:
     assert len(result.locations["textual"]) == 1
     assert result.locations["textual"][0].line_number == 4
     assert result.locations["textual"][0].module_name == "textual.widgets (Label, ListView, Static, ...)"
+
+
+def test_scan_respects_extra_ignore_dirs(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("import requests\n", encoding="utf-8")
+    mig = tmp_path / "migrations"
+    mig.mkdir()
+    (mig / "001.py").write_text("import alembic\n", encoding="utf-8")
+    vendor = tmp_path / "vendor" / "sub"
+    vendor.mkdir(parents=True)
+    (vendor / "x.py").write_text("import vendored_pkg\n", encoding="utf-8")
+
+    result = scan_project_imports(tmp_path, extra_ignore_dirs=["migrations", "vendor/*"])
+    assert "requests" in result.imports
+    assert "alembic" not in result.imports
+    assert "vendored_pkg" not in result.imports

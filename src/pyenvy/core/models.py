@@ -25,6 +25,7 @@ class DependencyStatus(str, Enum):
     MISSING = "MISSING"
     UNDECLARED = "UNDECLARED"
     UNUSED = "UNUSED"
+    IGNORED = "IGNORED"
 
 
 def _serialize_value(value: Any) -> Any:
@@ -50,6 +51,7 @@ class EnvInfo:
     kind: EnvKind
     is_active: bool = False
     is_broken: bool = False
+    size_bytes: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return _serialize_value(asdict(self))
@@ -142,6 +144,9 @@ class ProjectSnapshot:
     scan_errors: list[ScanError] = field(default_factory=list)
     uv_available: bool = False
     uv_version: str | None = None
+    pinned_python_version: str | None = None
+    check_outdated: bool = True
+    config_warning: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -153,4 +158,7 @@ class ProjectSnapshot:
             "scan_errors": [err.to_dict() for err in self.scan_errors],
             "uv_available": self.uv_available,
             "uv_version": self.uv_version,
+            "pinned_python_version": self.pinned_python_version,
+            "check_outdated": self.check_outdated,
+            "config_warning": self.config_warning,
         }

@@ -234,10 +234,12 @@ def reconcile_dependencies(
     scan_result: AstScanResult,
     self_pkg_name: str | None = None,
     has_manifest: bool | None = None,
+    ignore_unused: set[str] | frozenset[str] | None = None,
 ) -> list[DependencyRecord]:
     """Reconcile declared, installed, and AST-imported dependencies."""
     manifest_present = bool(declared) if has_manifest is None else has_manifest
     self_norm = canonicalize_name(self_pkg_name) if self_pkg_name else None
+    ignored_set = {canonicalize_name(name) for name in (ignore_unused or ())}
 
     # Map canonical package name -> imported module names, source files, and locations
     imported_by_pkg: dict[str, set[str]] = {}
@@ -305,11 +307,19 @@ def reconcile_dependencies(
             status = DependencyStatus.SYNCED
             note = "no manifest found"
         elif is_declared and is_installed and not is_imported:
-            status = DependencyStatus.UNUSED
-            note = "declared, not imported"
+            if pkg_norm in ignored_set:
+                status = DependencyStatus.IGNORED
+                note = "ignored via config"
+            else:
+                status = DependencyStatus.UNUSED
+                note = "declared, not imported"
         else:
-            status = DependencyStatus.UNUSED
-            note = "installed, not imported/declared"
+            if pkg_norm in ignored_set:
+                status = DependencyStatus.IGNORED
+                note = "ignored via config"
+            else:
+                status = DependencyStatus.UNUSED
+                note = "installed, not imported/declared"
 
         records.append(
             DependencyRecord(
@@ -326,12 +336,13 @@ def reconcile_dependencies(
             )
         )
 
-    # Order: MISSING first, then UNDECLARED, then UNUSED, then SYNCED
+    # Order: MISSING first, then UNDECLARED, UNUSED, SYNCED, IGNORED
     priority = {
         DependencyStatus.MISSING: 0,
         DependencyStatus.UNDECLARED: 1,
         DependencyStatus.UNUSED: 2,
         DependencyStatus.SYNCED: 3,
+        DependencyStatus.IGNORED: 4,
     }
     records.sort(key=lambda r: (priority[r.status], r.display_name.lower()))
     return records

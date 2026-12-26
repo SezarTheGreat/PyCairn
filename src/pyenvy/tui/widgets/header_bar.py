@@ -5,6 +5,7 @@ from __future__ import annotations
 from rich.text import Text
 from textual.widgets import Static
 
+from pyenvy.core.env_detector import python_version_matches
 from pyenvy.core.models import ProjectSnapshot
 
 
@@ -29,6 +30,17 @@ class HeaderBar(Static):
             text.append(f"{env.name} ({ver})", style="bold green")
         else:
             text.append("│ NO VENV ", style="bold yellow")
+
+        if snapshot.pinned_python_version:
+            pinned = snapshot.pinned_python_version
+            mismatch = snapshot.active_env is not None and not python_version_matches(
+                snapshot.active_env.python_version,
+                pinned,
+            )
+            if mismatch:
+                text.append(f" │ PIN: {pinned} (mismatch)", style="bold yellow")
+            else:
+                text.append(f" │ PIN: {pinned}", style="bold magenta")
 
         if snapshot.uv_available:
             text.append(f" │ {snapshot.uv_version or 'uv'}", style="cyan")

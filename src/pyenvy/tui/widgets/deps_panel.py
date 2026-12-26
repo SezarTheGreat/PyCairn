@@ -68,11 +68,14 @@ class DepsPanel(Static):
         missing = sum(1 for d in deps if d.status == DependencyStatus.MISSING)
         undeclared = sum(1 for d in deps if d.status == DependencyStatus.UNDECLARED)
         unused = sum(1 for d in deps if d.status == DependencyStatus.UNUSED)
+        ignored = sum(1 for d in deps if d.status == DependencyStatus.IGNORED)
         vuln_pkgs = sum(1 for d in deps if d.vulnerabilities)
         outdated_pkgs = sum(1 for d in deps if d.installed_version and d.latest_version)
         title = (
             f"[3] Dependencies ({synced} synced, {missing} missing, {undeclared} undeclared, {unused} unused"
         )
+        if ignored:
+            title += f", [dim]{ignored} ignored[/dim]"
         if vuln_pkgs:
             title += f", [bold red]{vuln_pkgs} vuln[/bold red]"
         if outdated_pkgs:
@@ -101,6 +104,7 @@ class DepsPanel(Static):
             DependencyStatus.MISSING: "bold red",
             DependencyStatus.UNDECLARED: "bold dark_orange",
             DependencyStatus.UNUSED: "dim yellow",
+            DependencyStatus.IGNORED: "dim",
         }
 
         for dep in self._visible_deps:

@@ -7,7 +7,8 @@ import tomllib
 from pathlib import Path
 
 from pyenvy.core.ast_scanner import scan_project_imports
-from pyenvy.core.env_detector import detect_environments
+from pyenvy.core.config import load_config
+from pyenvy.core.env_detector import detect_environments, read_pinned_python_version
 from pyenvy.core.models import EnvInfo, ProjectSnapshot
 from pyenvy.core.pkg_inspector import (
     EnvPackageProbe,
@@ -26,6 +27,7 @@ def build_snapshot(
 ) -> ProjectSnapshot:
     """Build a complete ProjectSnapshot for the given project directory."""
     root = project_root.resolve()
+    config = load_config(root)
     uv_available, uv_version = get_uv_info()
     environments = detect_environments(root)
     python_versions = list_python_versions(only_installed=not include_downloadable_pythons)
@@ -47,7 +49,11 @@ def build_snapshot(
     else:
         probe = EnvPackageProbe(stdlib_names=sys.stdlib_module_names)
 
-    scan_result = scan_project_imports(root, stdlib_names=probe.stdlib_names)
+    scan_result = scan_project_imports(
+        root,
+        stdlib_names=probe.stdlib_names,
+        extra_ignore_dirs=config.ignore_dirs,
+    )
     declared = parse_declared_dependencies(root)
 
     self_pkg_name: str | None = None
@@ -66,6 +72,7 @@ def build_snapshot(
         scan_result,
         self_pkg_name=self_pkg_name,
         has_manifest=has_dependency_manifest(root),
+        ignore_unused=set(config.ignore_unused),
     )
 
     return ProjectSnapshot(
@@ -77,4 +84,7 @@ def build_snapshot(
         scan_errors=scan_result.errors,
         uv_available=uv_available,
         uv_version=uv_version,
+        pinned_python_version=read_pinned_python_version(root),
+        check_outdated=config.check_outdated,
+        config_warning=config.warning,
     )

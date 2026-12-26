@@ -6,15 +6,22 @@ from rich.text import Text
 from textual.binding import Binding
 from textual.widgets import Label, ListItem, ListView, Static
 
+from pyenvy.core.env_detector import python_version_matches
 from pyenvy.core.models import PythonVersionInfo
 
 
 class PythonVersionItem(ListItem):
     """A single Python interpreter version row."""
 
-    def __init__(self, pv: PythonVersionInfo, in_current_env: bool = False) -> None:
+    def __init__(
+        self,
+        pv: PythonVersionInfo,
+        in_current_env: bool = False,
+        is_pinned: bool = False,
+    ) -> None:
         self.version_info = pv
         self.in_current_env = in_current_env
+        self.is_pinned = is_pinned
         text = Text()
         if pv.installed:
             text.append("● ", style="bold green")
@@ -29,6 +36,8 @@ class PythonVersionItem(ListItem):
             text.append(" [installed]", style="green")
         else:
             text.append(" [downloadable]", style="dim yellow")
+        if is_pinned:
+            text.append(" [pinned]", style="bold yellow")
         if in_current_env:
             text.append(" [using in current env]", style="bold cyan")
         super().__init__(Label(text))
@@ -67,6 +76,7 @@ class PythonPanel(Static):
         self,
         versions: list[PythonVersionInfo],
         active_python_version: str | None = None,
+        pinned_python_version: str | None = None,
     ) -> None:
         prev_idx = self.list_view.index or 0
         self._versions = versions
@@ -78,7 +88,14 @@ class PythonPanel(Static):
                 and active_python_version is not None
                 and pv.version == active_python_version
             )
-            lv.append(PythonVersionItem(pv, in_current_env=in_current))
+            is_pinned = python_version_matches(pv.version, pinned_python_version)
+            lv.append(
+                PythonVersionItem(
+                    pv,
+                    in_current_env=in_current,
+                    is_pinned=is_pinned,
+                )
+            )
         if versions:
             lv.index = min(prev_idx, len(versions) - 1)
 

@@ -27,8 +27,9 @@ def create_fake_venv(venv_dir: Path, version: str = "3.12.4", uv: bool = True) -
 
 @pytest.fixture(autouse=True)
 def _disable_live_outdated_check(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Prevent TUI tests from making real PyPI requests unless explicitly overridden."""
+    """Prevent TUI tests from making real PyPI requests or slow disk scans."""
     monkeypatch.setattr("pyenvy.tui.app.check_outdated_packages", lambda pkgs, **kw: {})
+    monkeypatch.setattr("pyenvy.tui.app.get_directory_size", lambda path: 0)
 
 
 @pytest.fixture
