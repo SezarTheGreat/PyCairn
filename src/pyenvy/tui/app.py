@@ -25,6 +25,7 @@ from pyenvy.core.models import DependencyStatus, ProjectSnapshot
 from pyenvy.core.snapshot import build_snapshot
 from pyenvy.core.watcher import watch_project
 from pyenvy.tui.screens.modals import ConfirmModal, CreateVenvModal, HelpModal, InputModal
+from pyenvy.tui.terminal_title import get_terminal_title, set_terminal_title
 from pyenvy.tui.widgets.command_log import CommandLogPanel
 from pyenvy.tui.widgets.deps_panel import DepsPanel
 from pyenvy.tui.widgets.env_panel import EnvPanel
@@ -67,6 +68,7 @@ class PyenvyApp(App[None]):
     def __init__(self, project_root: Path | None = None, enable_watcher: bool = True) -> None:
         super().__init__()
         self.project_root = (project_root or Path.cwd()).resolve()
+        self.title = f"pyenvy - {self.project_root.name}"
         self.enable_watcher = enable_watcher
         self.snapshot: ProjectSnapshot | None = None
         self.selected_env_path: Path | None = None
@@ -74,6 +76,7 @@ class PyenvyApp(App[None]):
         self._active_panel_idx: int = 0
         self._watching: bool = False
         self._watch_stop: asyncio.Event | None = None
+        self._original_terminal_title: str | None = None
 
     def compose(self) -> ComposeResult:
         yield HeaderBar(id="header-bar")
@@ -87,6 +90,8 @@ class PyenvyApp(App[None]):
         yield FooterBar(id="footer-bar")
 
     def on_mount(self) -> None:
+        self._original_terminal_title = get_terminal_title()
+        set_terminal_title(self.title, getattr(self, "_driver", None))
         self.action_focus_panel("env-panel")
         self.refresh_snapshot()
         if self.enable_watcher:
@@ -95,6 +100,10 @@ class PyenvyApp(App[None]):
     def on_unmount(self) -> None:
         if self._watch_stop is not None:
             self._watch_stop.set()
+        set_terminal_title(
+            self._original_terminal_title or "",
+            getattr(self, "_driver", None),
+        )
 
     @property
     def active_panel_id(self) -> str:
@@ -142,6 +151,10 @@ class PyenvyApp(App[None]):
         self.snapshot = snapshot
         if snapshot.active_env:
             self.selected_env_path = snapshot.active_env.path
+            self.title = f"pyenvy - {snapshot.active_env.name}"
+        else:
+            self.title = f"pyenvy - {snapshot.project_root.name}"
+        set_terminal_title(self.title, getattr(self, "_driver", None))
 
         self.query_one("#header-bar", HeaderBar).update_from_snapshot(
             snapshot, watching=self._watching, busy=False
@@ -277,9 +290,12 @@ class PyenvyApp(App[None]):
 
         sub_env = build_activated_subshell_env(env.path)
         shell_cmd = get_subshell_executable()
+        shell_name = Path(shell_cmd[0]).stem
         with self.suspend():
+            set_terminal_title(f"{env.name} ({shell_name})")
             print(f"\n[pyenvy] Entering activated subshell for {env.name} ({env.path}). Type 'exit' to return.\n")
             subprocess.run(shell_cmd, cwd=str(self.project_root), env=sub_env, check=False)
+        set_terminal_title(self.title, getattr(self, "_driver", None))
         self.refresh_snapshot()
 
     def action_copy_activate_cmd(self) -> None:
