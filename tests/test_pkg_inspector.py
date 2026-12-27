@@ -1,12 +1,12 @@
-"""Tests for pyenvy.core.pkg_inspector."""
+"""Tests for pycairn.core.pkg_inspector."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from pyenvy.core.ast_scanner import scan_project_imports
-from pyenvy.core.models import DependencyStatus
-from pyenvy.core.pkg_inspector import (
+from pycairn.core.ast_scanner import scan_project_imports
+from pycairn.core.models import DependencyStatus
+from pycairn.core.pkg_inspector import (
     EnvPackageProbe,
     InstalledDist,
     has_dependency_manifest,

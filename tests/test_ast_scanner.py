@@ -1,10 +1,10 @@
-"""Tests for pyenvy.core.ast_scanner."""
+"""Tests for pycairn.core.ast_scanner."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from pyenvy.core.ast_scanner import discover_local_modules, scan_project_imports
+from pycairn.core.ast_scanner import discover_local_modules, scan_project_imports
 
 
 def test_scan_filters_stdlib_and_local_modules(sample_project: Path) -> None:

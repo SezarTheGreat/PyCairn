@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "pyenvy"
+name = "pycairn"
 version = "0.1.0"
 description = "A lazygit-style interactive TUI & CLI dashboard for Python virtual environments and dependencies."
 readme = "README.md"
@@ -23,11 +23,11 @@ dev = [
 ]
 
 [project.scripts]
-pyenvy = "pyenvy.cli:app"
-pvy = "pyenvy.cli:app"
+pycairn = "pycairn.cli:app"
+pyc = "pycairn.cli:app"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/pyenvy"]
+packages = ["src/pycairn"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,4 +1,4 @@
-"""Textual Pilot tests for PyenvyApp."""
+"""Textual Pilot tests for PycairnApp."""
 
 from __future__ import annotations
 
@@ -6,17 +6,17 @@ from pathlib import Path
 
 import pytest
 
-from pyenvy.tui.app import PyenvyApp
-from pyenvy.tui.widgets.command_log import CommandLogPanel
+from pycairn.tui.app import PycairnApp
+from pycairn.tui.widgets.command_log import CommandLogPanel
 
 
 @pytest.mark.asyncio
 async def test_tui_mounts_and_switches_panels(sample_project: Path) -> None:
-    app = PyenvyApp(project_root=sample_project, enable_watcher=False)
+    app = PycairnApp(project_root=sample_project, enable_watcher=False)
     async with app.run_test() as pilot:
         await pilot.pause()
         assert app.active_panel_id == "env-panel"
-        assert app.title.startswith("PyEnvy - ")
+        assert app.title.startswith("PyCairn - ")
 
         await pilot.press("tab")
         assert app.active_panel_id == "python-panel"
@@ -39,26 +39,26 @@ async def test_tui_sets_and_restores_terminal_title(sample_project: Path, monkey
     create_fake_venv(sample_project / ".venv", version="3.12.4", uv=True)
     recorded_titles: list[str] = []
     monkeypatch.setattr(
-        "pyenvy.tui.app.get_terminal_title",
+        "pycairn.tui.app.get_terminal_title",
         lambda: "Windows PowerShell",
     )
     monkeypatch.setattr(
-        "pyenvy.tui.app.set_terminal_title",
+        "pycairn.tui.app.set_terminal_title",
         lambda title, driver=None: recorded_titles.append(title),
     )
 
-    app = PyenvyApp(project_root=sample_project, enable_watcher=False)
+    app = PycairnApp(project_root=sample_project, enable_watcher=False)
     async with app.run_test() as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
-        assert "PyEnvy - .venv" in recorded_titles
+        assert "PyCairn - .venv" in recorded_titles
 
     assert recorded_titles[-1] == "Windows PowerShell"
 
 
 @pytest.mark.asyncio
 async def test_help_modal_opens_and_closes(sample_project: Path) -> None:
-    app = PyenvyApp(project_root=sample_project, enable_watcher=False)
+    app = PycairnApp(project_root=sample_project, enable_watcher=False)
     async with app.run_test(size=(100, 35)) as pilot:
         await pilot.pause()
         await pilot.press("question_mark")
@@ -73,7 +73,7 @@ async def test_help_modal_opens_and_closes(sample_project: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_tui_declare_undeclared_dependency(tmp_path: Path, monkeypatch) -> None:
-    from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+    from pycairn.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
 
     (tmp_path / "requirements.txt").write_text("", encoding="utf-8")
     snapshot = ProjectSnapshot(
@@ -90,9 +90,9 @@ async def test_tui_declare_undeclared_dependency(tmp_path: Path, monkeypatch) ->
         uv_available=True,
         uv_version="uv 0.11.32",
     )
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test() as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -108,9 +108,9 @@ async def test_tui_declare_undeclared_dependency(tmp_path: Path, monkeypatch) ->
 async def test_tui_version_picker_modal_opens_highlights_installed_and_closes(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
-    from pyenvy.core.pypi_client import PyPIVersionsResult
-    from pyenvy.tui.widgets.version_modal import PackageVersionModal
+    from pycairn.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+    from pycairn.core.pypi_client import PyPIVersionsResult
+    from pycairn.tui.widgets.version_modal import PackageVersionModal
 
     snapshot = ProjectSnapshot(
         project_root=tmp_path,
@@ -127,15 +127,15 @@ async def test_tui_version_picker_modal_opens_highlights_installed_and_closes(
         uv_available=True,
         uv_version="uv 0.11.32",
     )
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
     async def fake_fetch(pkg_name: str, include_prereleases: bool = False, timeout: float = 5.0):
         versions = ["13.1.0rc1", "13.1.0", "13.0.0", "12.1.0"] if include_prereleases else ["13.1.0", "13.0.0", "12.1.0"]
         return PyPIVersionsResult(package_name=pkg_name, versions=versions)
 
-    monkeypatch.setattr("pyenvy.tui.widgets.version_modal.fetch_package_versions", fake_fetch)
+    monkeypatch.setattr("pycairn.tui.widgets.version_modal.fetch_package_versions", fake_fetch)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(100, 35)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -170,16 +170,16 @@ async def test_tui_version_picker_modal_opens_highlights_installed_and_closes(
 async def test_tui_vuln_audit_badge_persistence_and_modal(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from pyenvy.core.models import (
+    from pycairn.core.models import (
         DependencyRecord,
         DependencyStatus,
         ProjectSnapshot,
         VulnerabilityInfo,
     )
-    from pyenvy.core.pypi_client import PyPIVersionsResult
-    from pyenvy.core.vuln_auditor import AuditResult
-    from pyenvy.tui.widgets.deps_panel import DepsPanel
-    from pyenvy.tui.widgets.version_modal import PackageVersionModal
+    from pycairn.core.pypi_client import PyPIVersionsResult
+    from pycairn.core.vuln_auditor import AuditResult
+    from pycairn.tui.widgets.deps_panel import DepsPanel
+    from pycairn.tui.widgets.version_modal import PackageVersionModal
 
     current_version = {"requests": "2.31.0"}
 
@@ -228,11 +228,11 @@ async def test_tui_vuln_audit_badge_persistence_and_modal(
     async def fake_fetch(pkg_name: str, include_prereleases: bool = False, timeout: float = 5.0):
         return PyPIVersionsResult(package_name=pkg_name, versions=["2.32.0", "2.31.0"])
 
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", fake_snapshot)
-    monkeypatch.setattr("pyenvy.tui.app.audit_installed_packages", fake_audit)
-    monkeypatch.setattr("pyenvy.tui.widgets.version_modal.fetch_package_versions", fake_fetch)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", fake_snapshot)
+    monkeypatch.setattr("pycairn.tui.app.audit_installed_packages", fake_audit)
+    monkeypatch.setattr("pycairn.tui.widgets.version_modal.fetch_package_versions", fake_fetch)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -292,8 +292,8 @@ async def test_tui_vuln_audit_badge_persistence_and_modal(
 async def test_tui_python_panel_marks_current_env_version(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from pyenvy.core.models import EnvInfo, EnvKind, ProjectSnapshot, PythonVersionInfo
-    from pyenvy.tui.widgets.python_panel import PythonPanel, PythonVersionItem
+    from pycairn.core.models import EnvInfo, EnvKind, ProjectSnapshot, PythonVersionInfo
+    from pycairn.tui.widgets.python_panel import PythonPanel, PythonVersionItem
 
     active_env = EnvInfo(
         name=".venv",
@@ -333,9 +333,9 @@ async def test_tui_python_panel_marks_current_env_version(
         uv_available=True,
         uv_version="uv 0.11.32",
     )
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -360,15 +360,15 @@ async def test_tui_python_panel_marks_current_env_version(
 @pytest.mark.asyncio
 async def test_tui_dep_tree_modal_toggle_and_close(tmp_path: Path, monkeypatch) -> None:
     from conftest import create_fake_venv
-    from pyenvy.core.dep_tree import build_dependency_graph
-    from pyenvy.core.models import (
+    from pycairn.core.dep_tree import build_dependency_graph
+    from pycairn.core.models import (
         DependencyRecord,
         DependencyStatus,
         EnvInfo,
         EnvKind,
         ProjectSnapshot,
     )
-    from pyenvy.tui.widgets.tree_modal import DependencyTreeModal
+    from pycairn.tui.widgets.tree_modal import DependencyTreeModal
 
     py_exe = create_fake_venv(tmp_path / ".venv", version="3.12.4", uv=True)
     active_env = EnvInfo(
@@ -404,10 +404,10 @@ async def test_tui_dep_tree_modal_toggle_and_close(tmp_path: Path, monkeypatch) 
         }
     )
 
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
-    monkeypatch.setattr("pyenvy.tui.widgets.tree_modal.load_dependency_graph", lambda _: graph)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pycairn.tui.widgets.tree_modal.load_dependency_graph", lambda _: graph)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -441,7 +441,7 @@ async def test_tui_dep_tree_modal_toggle_and_close(tmp_path: Path, monkeypatch) 
 
 @pytest.mark.asyncio
 async def test_tui_dep_tree_missing_pkg_shows_warning(tmp_path: Path, monkeypatch) -> None:
-    from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+    from pycairn.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
 
     snapshot = ProjectSnapshot(
         project_root=tmp_path,
@@ -457,9 +457,9 @@ async def test_tui_dep_tree_missing_pkg_shows_warning(tmp_path: Path, monkeypatc
         uv_available=True,
         uv_version="uv 0.11.32",
     )
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -474,8 +474,8 @@ async def test_tui_dep_tree_missing_pkg_shows_warning(tmp_path: Path, monkeypatc
 async def test_tui_outdated_indicator_appears_and_clears_on_upgrade(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
-    from pyenvy.tui.widgets.deps_panel import DepsPanel
+    from pycairn.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+    from pycairn.tui.widgets.deps_panel import DepsPanel
 
     current_version = {"requests": "2.31.0"}
     check_calls: list[dict[str, str]] = []
@@ -509,10 +509,10 @@ async def test_tui_outdated_indicator_appears_and_clears_on_upgrade(
         check_calls.append(dict(pkgs))
         return {k: "2.32.4" for k, v in pkgs.items() if k == "requests" and v == "2.31.0"}
 
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", fake_snapshot)
-    monkeypatch.setattr("pyenvy.tui.app.check_outdated_packages", fake_check_outdated)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", fake_snapshot)
+    monkeypatch.setattr("pycairn.tui.app.check_outdated_packages", fake_check_outdated)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         # Wait for snapshot worker + follow-up outdated worker
         await app.workers.wait_for_complete()
@@ -552,14 +552,14 @@ async def test_tui_outdated_indicator_appears_and_clears_on_upgrade(
 async def test_tui_version_modal_shows_import_locations_and_empty_state(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from pyenvy.core.models import (
+    from pycairn.core.models import (
         DependencyRecord,
         DependencyStatus,
         ImportLocation,
         ProjectSnapshot,
     )
-    from pyenvy.core.pypi_client import PyPIVersionsResult
-    from pyenvy.tui.widgets.version_modal import PackageVersionModal
+    from pycairn.core.pypi_client import PyPIVersionsResult
+    from pycairn.tui.widgets.version_modal import PackageVersionModal
 
     snapshot = ProjectSnapshot(
         project_root=tmp_path,
@@ -594,10 +594,10 @@ async def test_tui_version_modal_shows_import_locations_and_empty_state(
     async def fake_fetch(pkg_name: str, include_prereleases: bool = False, timeout: float = 5.0):
         return PyPIVersionsResult(package_name=pkg_name, versions=["13.0.0", "1.5.0"])
 
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
-    monkeypatch.setattr("pyenvy.tui.widgets.version_modal.fetch_package_versions", fake_fetch)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pycairn.tui.widgets.version_modal.fetch_package_versions", fake_fetch)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -633,10 +633,10 @@ async def test_tui_version_modal_shows_import_locations_and_empty_state(
 async def test_tui_python_pin_badge_mismatch_and_shift_p(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from pyenvy.core.env_manager import CommandResult
-    from pyenvy.core.models import EnvInfo, EnvKind, ProjectSnapshot, PythonVersionInfo
-    from pyenvy.tui.widgets.header_bar import HeaderBar
-    from pyenvy.tui.widgets.python_panel import PythonPanel, PythonVersionItem
+    from pycairn.core.env_manager import CommandResult
+    from pycairn.core.models import EnvInfo, EnvKind, ProjectSnapshot, PythonVersionInfo
+    from pycairn.tui.widgets.header_bar import HeaderBar
+    from pycairn.tui.widgets.python_panel import PythonPanel, PythonVersionItem
 
     pinned = {"ver": "3.14"}
     pin_calls: list[str] = []
@@ -681,10 +681,10 @@ async def test_tui_python_pin_badge_mismatch_and_shift_p(
         pinned["ver"] = version
         return CommandResult(command=["uv", "python", "pin", version], returncode=0)
 
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", fake_snapshot)
-    monkeypatch.setattr("pyenvy.tui.app.pin_python_version", fake_pin)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", fake_snapshot)
+    monkeypatch.setattr("pycairn.tui.app.pin_python_version", fake_pin)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -715,10 +715,10 @@ async def test_tui_sync_modal_opens_detects_manifests_and_confirms_overwrite(
     tmp_path: Path, monkeypatch
 ) -> None:
     from conftest import create_fake_venv
-    from pyenvy.core.env_manager import CommandResult
-    from pyenvy.core.models import EnvInfo, EnvKind, ProjectSnapshot
-    from pyenvy.tui.screens.modals import ConfirmModal, InputModal
-    from pyenvy.tui.widgets.sync_modal import ManifestSyncModal
+    from pycairn.core.env_manager import CommandResult
+    from pycairn.core.models import EnvInfo, EnvKind, ProjectSnapshot
+    from pycairn.tui.screens.modals import ConfirmModal, InputModal
+    from pycairn.tui.widgets.sync_modal import ManifestSyncModal
 
     (tmp_path / "requirements.txt").write_text("rich==15.0.0\n", encoding="utf-8")
     py_exe = create_fake_venv(tmp_path / ".venv", version="3.12.4", uv=True)
@@ -743,10 +743,10 @@ async def test_tui_sync_modal_opens_detects_manifests_and_confirms_overwrite(
         exported.append(output_file)
         return CommandResult(command=["uv", "pip", "freeze"], returncode=0)
 
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
-    monkeypatch.setattr("pyenvy.tui.app.export_requirements", fake_export)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pycairn.tui.app.export_requirements", fake_export)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -791,9 +791,9 @@ async def test_tui_env_sizes_populate_and_cache_modal_opens_closes(
     tmp_path: Path, monkeypatch
 ) -> None:
     from conftest import create_fake_venv
-    from pyenvy.core.models import EnvInfo, EnvKind, ProjectSnapshot
-    from pyenvy.tui.widgets.cache_modal import CacheCleanupModal
-    from pyenvy.tui.widgets.env_panel import EnvItem, EnvPanel
+    from pycairn.core.models import EnvInfo, EnvKind, ProjectSnapshot
+    from pycairn.tui.widgets.cache_modal import CacheCleanupModal
+    from pycairn.tui.widgets.env_panel import EnvItem, EnvPanel
 
     py_exe = create_fake_venv(tmp_path / ".venv", version="3.15.3", uv=True)
     active_env = EnvInfo(
@@ -815,11 +815,11 @@ async def test_tui_env_sizes_populate_and_cache_modal_opens_closes(
     async def fake_cache_info():
         return tmp_path / "uv-cache", 256 * 1024 * 1024
 
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
-    monkeypatch.setattr("pyenvy.tui.app.get_directory_size", lambda p: 148 * 1024 * 1024)
-    monkeypatch.setattr("pyenvy.tui.widgets.cache_modal.get_uv_cache_info", fake_cache_info)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pycairn.tui.app.get_directory_size", lambda p: 148 * 1024 * 1024)
+    monkeypatch.setattr("pycairn.tui.widgets.cache_modal.get_uv_cache_info", fake_cache_info)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -850,8 +850,8 @@ async def test_tui_env_sizes_populate_and_cache_modal_opens_closes(
 async def test_tui_conda_and_poetry_badges_and_delete_guard(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from pyenvy.core.models import EnvInfo, EnvKind, ProjectSnapshot
-    from pyenvy.tui.widgets.env_panel import EnvItem, EnvPanel
+    from pycairn.core.models import EnvInfo, EnvKind, ProjectSnapshot
+    from pycairn.tui.widgets.env_panel import EnvItem, EnvPanel
 
     proj = tmp_path / "proj"
     proj.mkdir()
@@ -883,9 +883,9 @@ async def test_tui_conda_and_poetry_badges_and_delete_guard(
         uv_available=True,
         uv_version="uv 0.11.32",
     )
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
-    app = PyenvyApp(project_root=proj, enable_watcher=False)
+    app = PycairnApp(project_root=proj, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -909,9 +909,9 @@ async def test_tui_conda_and_poetry_badges_and_delete_guard(
 async def test_tui_shift_i_ignores_unused_and_respects_check_outdated_false(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from pyenvy.core.config import load_config
-    from pyenvy.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
-    from pyenvy.tui.widgets.deps_panel import DepsPanel
+    from pycairn.core.config import load_config
+    from pycairn.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+    from pycairn.tui.widgets.deps_panel import DepsPanel
 
     outdated_called = False
 
@@ -943,10 +943,10 @@ async def test_tui_shift_i_ignores_unused_and_respects_check_outdated_false(
             check_outdated=False,
         )
 
-    monkeypatch.setattr("pyenvy.tui.app.build_snapshot", fake_snapshot)
-    monkeypatch.setattr("pyenvy.tui.app.check_outdated_packages", fake_check_outdated)
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", fake_snapshot)
+    monkeypatch.setattr("pycairn.tui.app.check_outdated_packages", fake_check_outdated)
 
-    app = PyenvyApp(project_root=tmp_path, enable_watcher=False)
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -960,7 +960,7 @@ async def test_tui_shift_i_ignores_unused_and_respects_check_outdated_false(
         await app.workers.wait_for_complete()
         await pilot.pause()
 
-        assert (tmp_path / ".pyenvy.toml").is_file()
+        assert (tmp_path / ".pycairn.toml").is_file()
         assert "0 unused" in str(deps_panel.border_title)
         assert "1 ignored" in str(deps_panel.border_title)
         assert "IGNORED" in str(deps_panel.table.get_row_at(0)[1])
