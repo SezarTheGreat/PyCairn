@@ -131,3 +131,45 @@ def test_reconcile_ignore_unused_marks_ignored(sample_project: Path) -> None:
     assert by_name["requests"].note == "ignored via config"
     # IGNORED sorts after SYNCED
     assert records[-1].name == "requests"
+
+
+def test_probe_script_ignores_optional_extras_for_transitive_deps(monkeypatch) -> None:
+    import io
+    import json
+    from contextlib import redirect_stdout
+    from types import SimpleNamespace
+
+    from pycairn.core.pkg_inspector import _PROBE_SCRIPT
+
+    fake_dists = [
+        SimpleNamespace(
+            metadata={"Name": "matplotlib"},
+            name="matplotlib",
+            version="3.10.0",
+            requires=[
+                "numpy>=1.23",
+                'seaborn>=0.13; extra == "docs"',
+                'pytest>=8.0; python_version >= "3.11" and extra == "test"',
+            ],
+        ),
+        SimpleNamespace(
+            metadata={"Name": "seaborn"},
+            name="seaborn",
+            version="0.13.2",
+            requires=["numpy>=1.20", "pandas>=1.2"],
+        ),
+    ]
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        ns = {}
+        exec(
+            _PROBE_SCRIPT.replace("md.distributions()", "fake_dists"),
+            {"fake_dists": fake_dists},
+            ns,
+        )
+    payload = json.loads(buf.getvalue())
+    assert "numpy" in payload["transitive_deps"]
+    assert "pandas" in payload["transitive_deps"]
+    assert "seaborn" not in payload["transitive_deps"]
+    assert "pytest" not in payload["transitive_deps"]

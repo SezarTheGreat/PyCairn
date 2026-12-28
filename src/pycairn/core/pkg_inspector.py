@@ -53,6 +53,12 @@ for dist in md.distributions():
     key = norm(raw_name)
     dists[key] = {"name": raw_name, "version": dist.version}
     for req in (dist.requires or []):
+        # Skip optional/dev extras so packages like `seaborn` mentioned only in
+        # another library's `extra == ...` marker are not hidden as transitive deps.
+        if ";" in req:
+            marker_part = req.split(";", 1)[1].lower()
+            if "extra" in marker_part:
+                continue
         # Extract requirement name before any version/marker/extras
         m = re.match(r"^[A-Za-z0-9._-]+", req.strip())
         if m:
