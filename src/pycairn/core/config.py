@@ -170,3 +170,40 @@ def add_ignored_unused_package(project_path: Path, package_name: str) -> Path:
 
     cfg_path.write_text(_serialize_toml(data), encoding="utf-8", newline="\n")
     return cfg_path
+
+
+def remove_ignored_unused_package(project_path: Path, package_name: str) -> Path:
+    """Remove `package_name` (canonicalized) from `ignore_unused` in `.pycairn.toml`.
+
+    Preserves existing keys in `.pycairn.toml`, or seeds from `[tool.pycairn]` when
+    creating `.pycairn.toml` for the first time. Raises `ValueError` if an existing
+    `.pycairn.toml` contains malformed TOML.
+    """
+    norm = canonicalize_name(package_name)
+    cfg_path = project_path / CONFIG_FILENAME
+    data: dict[str, Any] = {}
+
+    if cfg_path.is_file():
+        try:
+            loaded = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            raise ValueError(f"Cannot update malformed {CONFIG_FILENAME}: {exc}") from exc
+        if isinstance(loaded, dict):
+            data = dict(loaded)
+    else:
+        pyproject = project_path / "pyproject.toml"
+        if pyproject.is_file():
+            try:
+                py_data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+                tool_sec = py_data.get("tool", {})
+                pycairn_sec = tool_sec.get("pycairn") if isinstance(tool_sec, dict) else None
+                if isinstance(pycairn_sec, dict):
+                    data = dict(pycairn_sec)
+            except (OSError, tomllib.TOMLDecodeError):
+                pass
+
+    ignored = [pkg for pkg in _normalize_ignore_unused(data.get("ignore_unused")) if pkg != norm]
+    data["ignore_unused"] = ignored
+
+    cfg_path.write_text(_serialize_toml(data), encoding="utf-8", newline="\n")
+    return cfg_path

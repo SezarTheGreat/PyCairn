@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from pycairn.core.config import add_ignored_unused_package, load_config
+from pycairn.core.config import (
+    add_ignored_unused_package,
+    load_config,
+    remove_ignored_unused_package,
+)
 
 
 def test_config_precedence_pycairn_toml_over_pyproject(tmp_path: Path) -> None:
@@ -74,3 +78,11 @@ def test_add_ignored_unused_package_refuses_malformed_file(tmp_path: Path) -> No
     (tmp_path / ".pycairn.toml").write_text("ignore_unused = [oops\n", encoding="utf-8")
     with pytest.raises(ValueError, match="malformed"):
         add_ignored_unused_package(tmp_path, "ruff")
+
+
+def test_remove_ignored_unused_package(tmp_path: Path) -> None:
+    add_ignored_unused_package(tmp_path, "pytest-asyncio")
+    add_ignored_unused_package(tmp_path, "ruff")
+    remove_ignored_unused_package(tmp_path, "Ruff")
+    cfg = load_config(tmp_path)
+    assert cfg.ignore_unused == ["pytest-asyncio"]
