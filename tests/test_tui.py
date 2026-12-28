@@ -787,12 +787,11 @@ async def test_tui_sync_modal_opens_detects_manifests_and_confirms_overwrite(
 
 
 @pytest.mark.asyncio
-async def test_tui_env_sizes_populate_and_cache_modal_opens_closes(
+async def test_tui_env_sizes_populate_and_cache_tab_opens(
     tmp_path: Path, monkeypatch
 ) -> None:
     from conftest import create_fake_venv
     from pycairn.core.models import EnvInfo, EnvKind, ProjectSnapshot
-    from pycairn.tui.widgets.cache_modal import CacheCleanupModal
     from pycairn.tui.widgets.env_panel import EnvItem, EnvPanel
 
     py_exe = create_fake_venv(tmp_path / ".venv", version="3.15.3", uv=True)
@@ -817,7 +816,7 @@ async def test_tui_env_sizes_populate_and_cache_modal_opens_closes(
 
     monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
     monkeypatch.setattr("pycairn.tui.app.get_directory_size", lambda p: 148 * 1024 * 1024)
-    monkeypatch.setattr("pycairn.tui.widgets.cache_modal.get_uv_cache_info", fake_cache_info)
+    monkeypatch.setattr("pycairn.tui.app.get_uv_cache_info", fake_cache_info)
 
     app = PycairnApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
@@ -831,19 +830,15 @@ async def test_tui_env_sizes_populate_and_cache_modal_opens_closes(
         assert isinstance(item, EnvItem)
         assert "148 MB" in str(item.query_one("Label").render())
 
-        # Press Shift+C in Panel [1] to open CacheCleanupModal
+        # Press Shift+C in Panel [1] to switch to Cache tab
         await pilot.press("1")
         await pilot.press("C")
         await app.workers.wait_for_complete()
         await pilot.pause()
 
-        assert isinstance(app.screen, CacheCleanupModal)
-        info_txt = str(app.screen.query_one("#cache-info").render())
+        assert env_panel.active_tab_id == "tab-cache"
+        info_txt = str(env_panel.query_one("#cache-tab-info").render())
         assert "256 MB" in info_txt
-
-        await pilot.press("escape")
-        await pilot.pause()
-        assert len(app.screen_stack) == 1
 
 
 @pytest.mark.asyncio
@@ -964,3 +959,132 @@ async def test_tui_shift_i_ignores_unused_and_respects_check_outdated_false(
         assert "0 unused" in str(deps_panel.border_title)
         assert "1 ignored" in str(deps_panel.border_title)
         assert "IGNORED" in str(deps_panel.table.get_row_at(0)[1])
+
+
+@pytest.mark.asyncio
+async def test_tui_tabbed_workspace_and_global_tab_cycling(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from pycairn.core.models import DependencyRecord, DependencyStatus, ProjectSnapshot
+    from pycairn.tui.widgets.deps_panel import DepsPanel
+    from pycairn.tui.widgets.env_panel import EnvPanel
+    from pycairn.tui.widgets.python_panel import PythonPanel
+
+    snapshot = ProjectSnapshot(
+        project_root=tmp_path,
+        dependencies=[
+            DependencyRecord(
+                name="requests",
+                display_name="requests",
+                status=DependencyStatus.SYNCED,
+                installed_version="2.32.0",
+            ),
+            DependencyRecord(
+                name="rich",
+                display_name="rich",
+                status=DependencyStatus.SYNCED,
+                installed_version="13.9.0",
+            ),
+        ],
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        env_panel = app.query_one("#env-panel", EnvPanel)
+        py_panel = app.query_one("#python-panel", PythonPanel)
+        deps_panel = app.query_one("#deps-panel", DepsPanel)
+
+        assert "[1] Context" in str(env_panel.border_title)
+        assert "[2] Runtime" in str(py_panel.border_title)
+        assert "[3] Packages" in str(deps_panel.border_title)
+        assert "1 of 2" in str(deps_panel.border_subtitle)
+
+        # Panel [1] cycling with ] / [
+        await pilot.press("1")
+        assert env_panel.active_tab_id == "tab-envs"
+        await pilot.press("]")
+        assert env_panel.active_tab_id == "tab-manifests"
+        await pilot.press("]")
+        assert env_panel.active_tab_id == "tab-cache"
+        await pilot.press("[")
+        assert env_panel.active_tab_id == "tab-manifests"
+
+        # Panel [2] cycling via number key `2` from Panel [1]
+        await pilot.press("2")
+        assert app.active_panel_id == "python-panel"
+        assert py_panel.active_tab_id == "tab-py-versions"
+        await pilot.press("]")
+        assert py_panel.active_tab_id == "tab-project"
+
+        # Panel [3] direct shortcuts
+        await pilot.press("s")
+        assert deps_panel.active_tab_id == "tab-pypi"
+        await pilot.press("Q")
+        assert deps_panel.active_tab_id == "tab-queue"
+        await pilot.press("[")
+        assert deps_panel.active_tab_id == "tab-tree"
+
+
+@pytest.mark.asyncio
+async def test_tui_intro_panel_state_machine(tmp_path: Path, monkeypatch) -> None:
+    from pycairn.core.models import ProjectSnapshot
+    from pycairn.tui.intro_panel import IntroPanel
+
+    snapshot = ProjectSnapshot(
+        project_root=tmp_path,
+        uv_available=True,
+        uv_version="uv 0.11.32",
+    )
+    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+
+    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
+    async with app.run_test(size=(120, 40)) as pilot:
+        await app.workers.wait_for_complete()
+        await pilot.pause()
+
+        intro = app.query_one("#intro-panel", IntroPanel)
+        log_panel = app.query_one("#command-log-panel", CommandLogPanel)
+
+        assert not intro.has_class("visible")
+        assert not log_panel.has_class("visible")
+
+        # Start in panel 2, open intro with 0
+        await pilot.press("2")
+        assert app.active_panel_id == "python-panel"
+        await pilot.press("0")
+        await pilot.pause()
+        assert intro.has_class("visible")
+        assert not log_panel.has_class("visible")
+
+        # Pressing Esc while intro is open closes it and restores previous focus
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not intro.has_class("visible")
+        assert app.active_panel_id == "python-panel"
+
+        # Pressing 0 then l swaps intro for Command Log
+        await pilot.press("0")
+        await pilot.pause()
+        assert intro.has_class("visible")
+        await pilot.press("l")
+        await pilot.pause()
+        assert not intro.has_class("visible")
+        assert log_panel.has_class("visible")
+
+        # Pressing 0 while Command Log is open hides Command Log and shows intro
+        await pilot.press("0")
+        await pilot.pause()
+        assert intro.has_class("visible")
+        assert not log_panel.has_class("visible")
+
+        # Pressing 3 focuses panel 3 while keeping intro open
+        await pilot.press("3")
+        await pilot.pause()
+        assert intro.has_class("visible")
+        assert app.active_panel_id == "deps-panel"

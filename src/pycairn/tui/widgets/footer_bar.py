@@ -11,10 +11,15 @@ class FooterBar(Static):
 
     def set_context(self, panel_id: str) -> None:
         common = [
+            ("0", "intro"),
             ("Tab/1-3", "panels"),
+            ("[/]", "tabs"),
             ("j/k", "move"),
             ("r", "refresh"),
+            ("y", "yank"),
+            ("z", "undo"),
             ("l", "log"),
+            ("Q", "queue"),
             ("?", "help"),
             ("q", "quit"),
         ]
@@ -31,6 +36,9 @@ class FooterBar(Static):
             specific = [
                 ("i", "install python"),
                 ("P", "pin"),
+                ("G", "global pin"),
+                ("U", "upgrade"),
+                ("x", "uninstall"),
                 ("p", "toggle all"),
             ]
         else:
@@ -45,7 +53,9 @@ class FooterBar(Static):
                 ("i", "install"),
                 ("u", "upgrade"),
                 ("x", "uninstall"),
-                ("s", "sync missing"),
+                ("Space", "select"),
+                ("S", "sort"),
+                ("s", "search PyPI"),
             ]
 
         text = Text()
