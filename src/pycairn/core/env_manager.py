@@ -455,3 +455,177 @@ def get_subshell_executable() -> list[str]:
             return [ps, "-NoLogo"]
         return [os.environ.get("COMSPEC", "cmd.exe")]
     return [os.environ.get("SHELL", "/bin/bash")]
+
+
+@dataclass(slots=True)
+class DryRunDiff:
+    """Parsed preview of changes from `uv --dry-run`."""
+
+    added: list[str]
+    upgraded: list[tuple[str, str, str]]
+    removed: list[str]
+    raw_output: str = ""
+    fallback_targets: list[str] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.fallback_targets is None:
+            self.fallback_targets = []
+
+    @property
+    def is_empty(self) -> bool:
+        return not (self.added or self.upgraded or self.removed)
+
+
+def parse_uv_dry_run(output: str) -> DryRunDiff:
+    """Parse `+ pkg==ver` / `- pkg==ver` lines from `uv` dry-run output."""
+    adds: dict[str, str] = {}
+    removes: dict[str, str] = {}
+    order_add: list[str] = []
+    order_rem: list[str] = []
+
+    for raw in output.splitlines():
+        line = raw.strip()
+        if line.startswith("+ ") and "==" in line:
+            spec = line[2:].strip()
+            pkg, ver = spec.split("==", 1)
+            key = canonicalize_name(pkg)
+            adds[key] = f"{pkg}=={ver}"
+            if key not in order_add:
+                order_add.append(key)
+        elif line.startswith("- ") and "==" in line:
+            spec = line[2:].strip()
+            pkg, ver = spec.split("==", 1)
+            key = canonicalize_name(pkg)
+            removes[key] = f"{pkg}=={ver}"
+            if key not in order_rem:
+                order_rem.append(key)
+
+    upgraded: list[tuple[str, str, str]] = []
+    added: list[str] = []
+    removed: list[str] = []
+
+    for key in order_add:
+        if key in removes:
+            old_pkg, old_ver = removes[key].split("==", 1)
+            _new_pkg, new_ver = adds[key].split("==", 1)
+            upgraded.append((old_pkg, old_ver, new_ver))
+        else:
+            added.append(adds[key])
+
+    for key in order_rem:
+        if key not in adds:
+            removed.append(removes[key])
+
+    return DryRunDiff(
+        added=added,
+        upgraded=upgraded,
+        removed=removed,
+        raw_output=output,
+    )
+
+
+async def _run_uv_capture(args: list[str], cwd: Path) -> tuple[int, str]:
+    uv_bin = shutil.which("uv")
+    if not uv_bin:
+        return 127, "`uv` executable not found on PATH."
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            uv_bin,
+            *args,
+            cwd=str(cwd),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+        )
+        stdout, _ = await proc.communicate()
+    except OSError as exc:
+        return 1, str(exc)
+    return proc.returncode or 0, (stdout.decode("utf-8", errors="replace") if stdout else "")
+
+
+async def dry_run_install(
+    python_exe: Path,
+    packages: list[str],
+    cwd: Path,
+    upgrade: bool = False,
+) -> DryRunDiff:
+    """Preview `uv pip install --dry-run` changes."""
+    args = ["pip", "install", "--dry-run", "--python", str(python_exe)]
+    if upgrade:
+        args.append("--upgrade")
+    args.extend(packages)
+    _rc, out = await _run_uv_capture(args, cwd)
+    diff = parse_uv_dry_run(out)
+    diff.fallback_targets = list(packages)
+    return diff
+
+
+async def dry_run_uninstall(
+    python_exe: Path,
+    packages: list[str],
+    cwd: Path,
+) -> DryRunDiff:
+    """Preview `uv pip uninstall --dry-run` changes."""
+    args = ["pip", "uninstall", "--dry-run", "--python", str(python_exe), *packages]
+    _rc, out = await _run_uv_capture(args, cwd)
+    diff = parse_uv_dry_run(out)
+    diff.fallback_targets = list(packages)
+    return diff
+
+
+async def dry_run_sync(project_root: Path, python_exe: Path | None) -> DryRunDiff:
+    """Preview `uv sync --dry-run` or `uv pip install --dry-run -r requirements.txt`."""
+    if (project_root / "pyproject.toml").is_file():
+        _rc, out = await _run_uv_capture(["sync", "--dry-run"], project_root)
+        diff = parse_uv_dry_run(out)
+        diff.fallback_targets = ["pyproject.toml"]
+        return diff
+    if python_exe is not None and (project_root / "requirements.txt").is_file():
+        _rc, out = await _run_uv_capture(
+            ["pip", "install", "--dry-run", "--python", str(python_exe), "-r", "requirements.txt"],
+            project_root,
+        )
+        diff = parse_uv_dry_run(out)
+        diff.fallback_targets = ["requirements.txt"]
+        return diff
+    return DryRunDiff(added=[], upgraded=[], removed=[], raw_output="No manifest found.")
+
+
+async def capture_freeze(python_exe: Path, cwd: Path) -> str | None:
+    """Capture `uv pip freeze` output for session undo."""
+    rc, out = await _run_uv_capture(["pip", "freeze", "--python", str(python_exe)], cwd)
+    if rc != 0:
+        return None
+    return out
+
+
+async def restore_from_freeze(
+    python_exe: Path,
+    freeze_text: str,
+    cwd: Path,
+    on_output: OutputCallback | None = None,
+) -> CommandResult:
+    """Restore an environment to a previously captured `uv pip freeze` snapshot."""
+    import tempfile
+
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            suffix=".txt",
+            prefix="pycairn_undo_",
+            delete=False,
+        ) as fh:
+            fh.write(freeze_text)
+            tmp_path = Path(fh.name)
+        return await run_uv_command(
+            ["pip", "sync", "--python", str(python_exe), str(tmp_path)],
+            cwd=cwd,
+            on_output=on_output,
+        )
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
