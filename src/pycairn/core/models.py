@@ -67,6 +67,9 @@ class PythonVersionInfo:
     path: Path | None
     installed: bool
     managed_by_uv: bool = False
+    is_global_default: bool = False
+    is_custom_dir: bool = False
+    install_dir: Path | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return _serialize_value(asdict(self))
@@ -112,6 +115,31 @@ class ImportLocation:
 
 
 @dataclass(slots=True)
+class DependencyConflict:
+    """Broken or incompatible requirement reported by `uv pip check`."""
+
+    package: str
+    message: str
+    severity: str = "ERROR"
+
+    def to_dict(self) -> dict[str, Any]:
+        return _serialize_value(asdict(self))
+
+
+@dataclass(slots=True)
+class LicenseInfo:
+    """License metadata extracted from a package's `.dist-info/METADATA`."""
+
+    package: str
+    version: str
+    license_name: str
+    flag: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return _serialize_value(asdict(self))
+
+
+@dataclass(slots=True)
 class DependencyRecord:
     """Reconciled state of a single third-party dependency."""
 
@@ -127,6 +155,10 @@ class DependencyRecord:
     vulnerabilities: list[VulnerabilityInfo] = field(default_factory=list)
     latest_version: str | None = None
     import_locations: list[ImportLocation] = field(default_factory=list)
+    size_bytes: int | None = None
+    conflicts: list[DependencyConflict] = field(default_factory=list)
+    license_name: str | None = None
+    license_flag: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return _serialize_value(asdict(self))
