@@ -34,9 +34,8 @@
 
 **PyCairn** (`pycairn` / `pyc`) is a `lazygit`-style interactive TUI and CLI dashboard for Python virtual environments, live AST dependency tracking, PyPI package browsing, security auditing, and global Python version management—powered by `uv` and Textual.
 
-<!-- Drop a recorded TUI screenshot or demo GIF at docs/assets/demo.png (or demo.gif) and update the path below if needed. -->
 <p align="center">
-  <img src="docs/assets/demo.png" alt="PyCairn TUI Preview" width="880" />
+  <img src="docs/assets/demo.svg" alt="PyCairn TUI Preview" width="880" />
 </p>
 
 ---
