@@ -1,9 +1,15 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/header/graph.svg?title=PyCairn&subtitle=A+lazygit-style+TUI+for+Python+environments%2C+AST+dependencies%2C+and+uv&logo=python&mode=dark&align=center&font=geist" />
-    <img alt="PyCairn" src="https://shieldcn.dev/header/graph.svg?title=PyCairn&subtitle=A+lazygit-style+TUI+for+Python+environments%2C+AST+dependencies%2C+and+uv&logo=python&mode=light&align=center&font=geist" />
-  </picture>
-</p>
+```text
+██▓███ ▓██   ██▓ ▄████▄   ▄▄▄       ██▓ ██▀███   ███▄    █ 
+▓██░  ██▒▒██  ██▒▒██▀ ▀█  ▒████▄    ▓██▒▓██ ▒ ██▒ ██ ▀█   █ 
+▓██░ ██▓▒ ▒██ ██░▒▓█    ▄ ▒██  ▀█▄  ▒██▒▓██ ░▄█ ▒▓██  ▀█ ██▒
+▒██▄█▓▒ ▒ ░ ▐██▓░▒▓▓▄ ▄██▒░██▄▄▄▄██ ░██░▒██▀▀█▄  ▓██▒  ▐▌██▒
+▒██▒ ░  ░ ░ ██▒▓░▒ ▓███▀ ░ ▓█   ▓██▒░██░░██▓ ▒██▒▒██░   ▓██░
+▒▓▒░ ░  ░  ██▒▒▒ ░ ░▒ ▒  ░ ▒▒   ▓▒█░░▓  ░ ▒▓ ░▒▓░░ ▒░   ▒ ▒ 
+░▒ ░     ▓██ ░▒░   ░  ▒     ▒   ▒▒ ░ ▒ ░  ░▒ ░ ▒░░ ░░   ░ ▒░
+░░       ▒ ▒ ░░  ░          ░   ▒    ▒ ░  ░░   ░    ░   ░ ░ 
+         ░ ░     ░ ░            ░  ░ ░     ░              ░ 
+         ░ ░     ░                                          
+```
 
 <p align="center">
   <a href="https://www.python.org/">
