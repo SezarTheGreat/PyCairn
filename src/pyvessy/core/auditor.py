@@ -82,7 +82,7 @@ def _extract_license_from_metadata(metadata_path: Path) -> tuple[str, str, str]:
     except OSError:
         return ("", "", "Unknown")
 
-    msg = parser.parse_string(raw)
+    msg = parser.parsestr(raw)
     name = (msg.get("Name") or "").strip()
     version = (msg.get("Version") or "").strip()
     license_expr = (msg.get("License-Expression") or "").strip()

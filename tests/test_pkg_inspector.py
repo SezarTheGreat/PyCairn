@@ -162,10 +162,10 @@ def test_probe_script_ignores_optional_extras_for_transitive_deps(monkeypatch) -
 
     buf = io.StringIO()
     with redirect_stdout(buf):
-        ns = {}
+        ns = {"fake_dists": fake_dists}
         exec(
             _PROBE_SCRIPT.replace("md.distributions()", "fake_dists"),
-            {"fake_dists": fake_dists},
+            ns,
             ns,
         )
     payload = json.loads(buf.getvalue())

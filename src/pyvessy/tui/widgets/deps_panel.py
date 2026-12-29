@@ -273,6 +273,10 @@ class DepsPanel(Static):
         return self.query_one("#deps-tabs", TabbedContent)
 
     @property
+    def active_tab_id(self) -> str:
+        return self.tabs.active
+
+    @property
     def is_pypi_tab_active(self) -> bool:
         return self.tabs.active == "tab-pypi"
 

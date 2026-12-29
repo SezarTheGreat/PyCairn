@@ -102,6 +102,10 @@ class PythonPanel(Static):
         return self.query_one("#runtime-tabs", TabbedContent)
 
     @property
+    def active_tab_id(self) -> str:
+        return self.tabs.active
+
+    @property
     def list_view(self) -> ListView:
         return self.query_one("#python-list", ListView)
 

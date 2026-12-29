@@ -240,16 +240,18 @@ class PyvessyApp(App[None]):
     def _overlay_audit_results(self, deps: list[DependencyRecord]) -> None:
         for dep in deps:
             if dep.installed_version:
-                dep.vulnerabilities = list(
-                    self._audit_cache.get((dep.name, dep.installed_version), ())
-                )
+                key = (dep.name, dep.installed_version)
+                if key in self._audit_cache:
+                    dep.vulnerabilities = list(self._audit_cache[key])
             else:
                 dep.vulnerabilities = []
 
     def _overlay_outdated_results(self, deps: list[DependencyRecord]) -> None:
         for dep in deps:
             if dep.installed_version:
-                dep.latest_version = self._outdated_cache.get((dep.name, dep.installed_version))
+                key = (dep.name, dep.installed_version)
+                if key in self._outdated_cache:
+                    dep.latest_version = self._outdated_cache[key]
             else:
                 dep.latest_version = None
 
@@ -1258,6 +1260,8 @@ class PyvessyApp(App[None]):
         self.query_one("#deps-panel", DepsPanel).show_queue_tab()
 
     def on_task_updated(self, event: TaskUpdated) -> None:
+        if not self.is_running or not self.query("#header-bar"):
+            return
         self.query_one("#header-bar", HeaderBar).set_queue_counts(
             self.download_manager.running_count,
             self.download_manager.queued_count,
@@ -1267,6 +1271,8 @@ class PyvessyApp(App[None]):
             self.screen.refresh_tasks()
 
     def on_task_finished(self, event: TaskFinished) -> None:
+        if not self.is_running or not self.query("#header-bar"):
+            return
         task: DownloadTask = event.task
         self.query_one("#header-bar", HeaderBar).set_queue_counts(
             self.download_manager.running_count,

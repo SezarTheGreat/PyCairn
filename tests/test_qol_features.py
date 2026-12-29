@@ -92,6 +92,7 @@ async def test_tui_sort_cycling_and_multiselect(tmp_path: Path, monkeypatch) -> 
         ],
         uv_available=True,
         uv_version="uv 0.11.32",
+        check_outdated=False,
     )
     monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
@@ -264,6 +265,7 @@ async def test_tui_context_aware_yank(tmp_path: Path, monkeypatch) -> None:
         ],
         uv_available=True,
         uv_version="uv 0.11.32",
+        check_outdated=False,
     )
     monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
 

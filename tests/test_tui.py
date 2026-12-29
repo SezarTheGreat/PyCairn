@@ -252,7 +252,9 @@ async def test_tui_vuln_audit_badge_persistence_and_modal(
         assert "SYNCED" in str(row_0_status)
         assert "VULN (1)" in str(row_0_status)
 
-        # Opening modal on vulnerable package shows #version-vulns
+        # Opening modal on vulnerable package in Dependencies tab shows #version-vulns
+        deps_panel.show_deps_tab()
+        await pilot.pause()
         await pilot.press("enter")
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -405,7 +407,7 @@ async def test_tui_dep_tree_modal_toggle_and_close(tmp_path: Path, monkeypatch) 
     )
 
     monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
-    monkeypatch.setattr("pyvessy.tui.widgets.tree_modal.load_dependency_graph", lambda _: graph)
+    monkeypatch.setattr("pyvessy.tui.widgets.deps_panel.load_dependency_graph", lambda _: graph)
 
     app = PyvessyApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
@@ -417,24 +419,25 @@ async def test_tui_dep_tree_modal_toggle_and_close(tmp_path: Path, monkeypatch) 
         await app.workers.wait_for_complete()
         await pilot.pause()
 
-        assert len(app.screen_stack) == 2
-        modal = app.screen
-        assert isinstance(modal, DependencyTreeModal)
-        assert modal.mode == "reverse"
-        rev_children = [str(c.label) for c in modal.tree_widget.root.children]
+        from pyvessy.tui.widgets.deps_panel import DepsPanel
+
+        deps_panel = app.query_one("#deps-panel", DepsPanel)
+        assert deps_panel.is_tree_tab_active
+        assert deps_panel._tree_mode == "reverse"
+        rev_children = [str(c.label) for c in deps_panel.tree_widget.root.children]
         assert any("textual" in label for label in rev_children)
 
-        # Toggle to Depends On via Tab
-        await pilot.press("tab")
+        # Toggle to Depends On via v
+        await pilot.press("v")
         await pilot.pause()
-        assert modal.mode == "forward"
-        fwd_children = [str(c.label) for c in modal.tree_widget.root.children]
+        assert deps_panel._tree_mode == "forward"
+        fwd_children = [str(c.label) for c in deps_panel.tree_widget.root.children]
         assert any("pygments" in label for label in fwd_children)
 
-        # Close cleanly on Esc
-        await pilot.press("escape")
+        # Return cleanly to Dependencies tab
+        deps_panel.show_deps_tab()
         await pilot.pause()
-        assert len(app.screen_stack) == 1
+        assert deps_panel.active_tab_id == "tab-deps"
 
 
 
@@ -522,8 +525,8 @@ async def test_tui_outdated_indicator_appears_and_clears_on_upgrade(
 
         deps_panel = app.query_one("#deps-panel", DepsPanel)
         assert "1 outdated" in str(deps_panel.border_title)
-        row_0_installed = str(deps_panel.table.get_row_at(0)[3])
-        row_1_installed = str(deps_panel.table.get_row_at(1)[3])
+        row_0_installed = str(deps_panel.table.get_row_at(0)[4])
+        row_1_installed = str(deps_panel.table.get_row_at(1)[4])
         assert "2.31.0 ↑ 2.32.4" in row_0_installed
         assert "↑" not in row_1_installed
         assert len(check_calls) == 1
@@ -602,8 +605,19 @@ async def test_tui_version_modal_shows_import_locations_and_empty_state(
         await app.workers.wait_for_complete()
         await pilot.pause()
 
-        # First row (pillow) has import locations
+        from pyvessy.tui.widgets.deps_panel import DepsPanel
+
+        deps_panel = app.query_one("#deps-panel", DepsPanel)
+        pillow_idx = next(
+            idx for idx, d in enumerate(deps_panel._visible_deps) if d.name == "pillow"
+        )
+        pytest_idx = next(
+            idx for idx, d in enumerate(deps_panel._visible_deps) if d.name == "pytest-asyncio"
+        )
+
+        # pillow has import locations
         await pilot.press("3")
+        deps_panel.table.move_cursor(row=pillow_idx)
         await pilot.press("enter")
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -616,8 +630,8 @@ async def test_tui_version_modal_shows_import_locations_and_empty_state(
         await pilot.press("escape")
         await pilot.pause()
 
-        # Second row (pytest-asyncio) has no import locations
-        await pilot.press("j")
+        # pytest-asyncio has no import locations
+        deps_panel.table.move_cursor(row=pytest_idx)
         await pilot.press("enter")
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -816,7 +830,7 @@ async def test_tui_env_sizes_populate_and_cache_tab_opens(
 
     monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
     monkeypatch.setattr("pyvessy.tui.app.get_directory_size", lambda p: 148 * 1024 * 1024)
-    monkeypatch.setattr("pyvessy.tui.app.get_uv_cache_info", fake_cache_info)
+    monkeypatch.setattr("pyvessy.tui.widgets.env_panel.get_uv_cache_info", fake_cache_info)
 
     app = PyvessyApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
@@ -1025,6 +1039,7 @@ async def test_tui_tabbed_workspace_and_global_tab_cycling(
         # Panel [3] direct shortcuts
         await pilot.press("s")
         assert deps_panel.active_tab_id == "tab-pypi"
+        await pilot.press("escape")
         await pilot.press("Q")
         assert deps_panel.active_tab_id == "tab-queue"
         await pilot.press("[")

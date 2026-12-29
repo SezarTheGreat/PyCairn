@@ -294,7 +294,9 @@ async def test_e2e_vuln_audit_badge_and_modal(
         status_cell = str(deps_panel.table.get_row_at(req_row_idx)[1])
         assert "VULN (1)" in status_cell
 
-        # Move cursor to requests row and open Enter modal
+        # Move cursor to requests row in Dependencies tab and open Enter modal
+        deps_panel.show_deps_tab()
+        await pilot.pause()
         deps_panel.table.move_cursor(row=req_row_idx)
         await pilot.press("enter")
         await app.workers.wait_for_complete()
@@ -364,25 +366,24 @@ async def test_e2e_dep_tree_circular_and_tab_toggle(
         await app.workers.wait_for_complete()
         await pilot.pause()
 
-        modal = app.screen
-        assert isinstance(modal, DependencyTreeModal)
-        assert modal.mode == "reverse"
-        rev_labels = [str(c.label) for c in modal.tree_widget.root.children]
+        assert deps_panel.is_tree_tab_active
+        assert deps_panel._tree_mode == "reverse"
+        rev_labels = [str(c.label) for c in deps_panel.tree_widget.root.children]
         assert any("beta" in lbl for lbl in rev_labels)
 
-        # Toggle to forward ("Depends On") with Tab; cycle must not crash
-        await pilot.press("tab")
+        # Toggle to forward ("Depends On") with v; cycle must not crash
+        await pilot.press("v")
         await pilot.pause()
-        assert modal.mode == "forward"
-        fwd_labels = [str(c.label) for c in modal.tree_widget.root.children]
+        assert deps_panel._tree_mode == "forward"
+        fwd_labels = [str(c.label) for c in deps_panel.tree_widget.root.children]
         assert any("beta" in lbl for lbl in fwd_labels)
-        beta_node = modal.tree_widget.root.children[0]
+        beta_node = deps_panel.tree_widget.root.children[0]
         cycle_labels = [str(c.label) for c in beta_node.children]
         assert any("alpha" in lbl and "circular" in lbl.lower() for lbl in cycle_labels)
 
-        await pilot.press("escape")
+        deps_panel.show_deps_tab()
         await pilot.pause()
-        assert len(app.screen_stack) == 1
+        assert deps_panel.active_tab_id == "tab-deps"
 
 
 @pytest.mark.asyncio
@@ -433,7 +434,7 @@ async def test_e2e_outdated_indicator_and_config_opt_out(
         await pilot.pause()
 
         deps_panel = app.query_one("#deps-panel", DepsPanel)
-        installed_cell = str(deps_panel.table.get_row_at(0)[3])
+        installed_cell = str(deps_panel.table.get_row_at(0)[4])
         assert "2.31.0 ↑ 2.32.9" in installed_cell
         assert len(pypi_calls) == 1
 
@@ -730,6 +731,7 @@ async def test_e2e_disk_usage_and_cache_modal(
     create_fake_venv(venv_dir, version="3.12.4", uv=True)
     (venv_dir / "blob.bin").write_bytes(b"x" * (2 * 1024 * 1024))  # 2 MB
 
+    monkeypatch.delenv("VIRTUAL_ENV", raising=False)
     monkeypatch.setattr("pyvessy.tui.app.get_directory_size", get_directory_size)
     monkeypatch.setattr(
         "pyvessy.core.snapshot.probe_environment_packages",
@@ -739,7 +741,7 @@ async def test_e2e_disk_usage_and_cache_modal(
     async def fake_cache_info() -> tuple[Path, int]:
         return tmp_path / "uv-cache", 64 * 1024 * 1024
 
-    monkeypatch.setattr("pyvessy.tui.widgets.cache_modal.get_uv_cache_info", fake_cache_info)
+    monkeypatch.setattr("pyvessy.tui.widgets.env_panel.get_uv_cache_info", fake_cache_info)
 
     app = PyvessyApp(project_root=repo, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
@@ -758,12 +760,8 @@ async def test_e2e_disk_usage_and_cache_modal(
         await app.workers.wait_for_complete()
         await pilot.pause()
 
-        assert isinstance(app.screen, CacheCleanupModal)
-        assert "64 MB" in str(app.screen.query_one("#cache-info").render())
-
-        await pilot.press("escape")
-        await pilot.pause()
-        assert len(app.screen_stack) == 1
+        assert env_panel.active_tab_id == "tab-cache"
+        assert "64 MB" in str(env_panel.query_one("#cache-tab-info").render())
 
 
 @pytest.mark.asyncio

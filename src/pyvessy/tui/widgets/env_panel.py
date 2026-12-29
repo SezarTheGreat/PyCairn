@@ -121,6 +121,10 @@ class EnvPanel(Static):
         return self.query_one("#context-tabs", TabbedContent)
 
     @property
+    def active_tab_id(self) -> str:
+        return self.tabs.active
+
+    @property
     def list_view(self) -> ListView:
         return self.query_one("#env-list", ListView)
 
