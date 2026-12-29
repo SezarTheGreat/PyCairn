@@ -1,12 +1,12 @@
-"""Tests for pycairn.core.pkg_inspector."""
+"""Tests for pyvessy.core.pkg_inspector."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from pycairn.core.ast_scanner import scan_project_imports
-from pycairn.core.models import DependencyStatus
-from pycairn.core.pkg_inspector import (
+from pyvessy.core.ast_scanner import scan_project_imports
+from pyvessy.core.models import DependencyStatus
+from pyvessy.core.pkg_inspector import (
     EnvPackageProbe,
     InstalledDist,
     has_dependency_manifest,
@@ -139,7 +139,7 @@ def test_probe_script_ignores_optional_extras_for_transitive_deps(monkeypatch) -
     from contextlib import redirect_stdout
     from types import SimpleNamespace
 
-    from pycairn.core.pkg_inspector import _PROBE_SCRIPT
+    from pyvessy.core.pkg_inspector import _PROBE_SCRIPT
 
     fake_dists = [
         SimpleNamespace(

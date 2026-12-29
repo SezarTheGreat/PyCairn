@@ -1,4 +1,4 @@
-"""Tests for pycairn.core.pypi_client."""
+"""Tests for pyvessy.core.pypi_client."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import urllib.error
 
 import pytest
 
-from pycairn.core.pypi_client import (
+from pyvessy.core.pypi_client import (
     check_outdated_packages,
     clear_pypi_cache,
     fetch_package_versions,

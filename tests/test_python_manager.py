@@ -9,23 +9,23 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from pycairn.core.download_manager import DownloadManager, DownloadTask, TaskMode, TaskStatus
-from pycairn.core.env_manager import CommandResult
-from pycairn.core.models import ProjectSnapshot, PythonVersionInfo
-from pycairn.core.python_manager import (
+from pyvessy.core.download_manager import DownloadManager, DownloadTask, TaskMode, TaskStatus
+from pyvessy.core.env_manager import CommandResult
+from pyvessy.core.models import ProjectSnapshot, PythonVersionInfo
+from pyvessy.core.python_manager import (
     install_python,
     load_python_user_config,
     save_python_custom_dir,
     uninstall_python,
     validate_download_dir,
 )
-from pycairn.tui.app import PycairnApp
-from pycairn.tui.python_download_modal import PythonDownloadModal
+from pyvessy.tui.app import PyvessyApp
+from pyvessy.tui.python_download_modal import PythonDownloadModal
 
 
 def test_config_roundtrip_persistence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg_file = tmp_path / ".config" / "pycairn" / "config.toml"
-    monkeypatch.setattr("pycairn.core.python_manager.get_user_config_path", lambda: cfg_file)
+    cfg_file = tmp_path / ".config" / "pyvessy" / "config.toml"
+    monkeypatch.setattr("pyvessy.core.python_manager.get_user_config_path", lambda: cfg_file)
 
     d1 = tmp_path / "py_custom_1"
     d2 = tmp_path / "py_custom_2"
@@ -60,7 +60,7 @@ async def test_install_python_creates_dir_and_passes_env(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cfg_file = tmp_path / "config.toml"
-    monkeypatch.setattr("pycairn.core.python_manager.get_user_config_path", lambda: cfg_file)
+    monkeypatch.setattr("pyvessy.core.python_manager.get_user_config_path", lambda: cfg_file)
 
     captured: dict = {}
 
@@ -69,7 +69,7 @@ async def test_install_python_creates_dir_and_passes_env(
         captured["extra_env"] = extra_env
         return CommandResult(command=["uv", *args], returncode=0), ""
 
-    monkeypatch.setattr("pycairn.core.python_manager._run_uv_env", fake_run)
+    monkeypatch.setattr("pyvessy.core.python_manager._run_uv_env", fake_run)
 
     custom_dir = tmp_path / "my_pythons"
     assert not custom_dir.exists()
@@ -93,7 +93,7 @@ async def test_uninstall_python_refuses_non_managed(monkeypatch: pytest.MonkeyPa
         called = True
         return CommandResult(command=[], returncode=0), ""
 
-    monkeypatch.setattr("pycairn.core.python_manager._run_uv_env", fake_run)
+    monkeypatch.setattr("pyvessy.core.python_manager._run_uv_env", fake_run)
 
     logs: list[str] = []
     res = await uninstall_python("3.12.4", is_managed=False, on_output=logs.append)
@@ -135,9 +135,9 @@ async def test_tui_python_download_modal_enqueue_and_cancel(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cfg_file = tmp_path / "config.toml"
-    monkeypatch.setattr("pycairn.core.python_manager.get_user_config_path", lambda: cfg_file)
+    monkeypatch.setattr("pyvessy.core.python_manager.get_user_config_path", lambda: cfg_file)
     monkeypatch.setattr(
-        "pycairn.tui.app.get_default_python_dir",
+        "pyvessy.tui.app.get_default_python_dir",
         AsyncMock(return_value=tmp_path / "default_py"),
     )
 
@@ -155,9 +155,9 @@ async def test_tui_python_download_modal_enqueue_and_cancel(
         uv_available=True,
         uv_version="uv 0.11.32",
     )
-    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
-    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
+    app = PyvessyApp(project_root=tmp_path, enable_watcher=False)
     monkeypatch.setattr(
         app.download_manager,
         "_command_builder",

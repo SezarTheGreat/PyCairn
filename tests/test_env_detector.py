@@ -1,11 +1,11 @@
-"""Tests for pycairn.core.env_detector."""
+"""Tests for pyvessy.core.env_detector."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from conftest import create_fake_venv
-from pycairn.core.env_detector import (
+from pyvessy.core.env_detector import (
     detect_environments,
     format_size,
     get_directory_size,
@@ -14,7 +14,7 @@ from pycairn.core.env_detector import (
     read_pinned_python_version,
     resolve_venv_python,
 )
-from pycairn.core.models import EnvKind
+from pyvessy.core.models import EnvKind
 
 
 def test_detect_local_venv(tmp_path: Path, monkeypatch) -> None:
@@ -112,7 +112,7 @@ def test_resolve_conda_python_windows_root(tmp_path: Path, monkeypatch) -> None:
     root_py = conda_dir / "python.exe"
     root_py.write_text("", encoding="utf-8")
 
-    monkeypatch.setattr("pycairn.core.env_detector.os.name", "nt")
+    monkeypatch.setattr("pyvessy.core.env_detector.os.name", "nt")
     assert resolve_venv_python(conda_dir, is_conda=True) == root_py
 
 
@@ -140,7 +140,7 @@ def test_detect_local_conda_and_active_conda_prefix(tmp_path: Path, monkeypatch)
 
     monkeypatch.setenv("CONDA_PREFIX", str(ext_conda))
     monkeypatch.setenv("CONDA_DEFAULT_ENV", "ml-env")
-    monkeypatch.setattr("pycairn.core.env_detector.probe_python_version", lambda p: "3.11.9")
+    monkeypatch.setattr("pyvessy.core.env_detector.probe_python_version", lambda p: "3.11.9")
 
     envs = detect_environments(proj)
     assert len(envs) == 2
@@ -165,7 +165,7 @@ def test_detect_poetry_envs_and_deduplication(tmp_path: Path, monkeypatch) -> No
 
     monkeypatch.setenv("VIRTUAL_ENV", str(poetry_env))
     monkeypatch.delenv("CONDA_PREFIX", raising=False)
-    monkeypatch.setattr("pycairn.core.env_detector.shutil.which", lambda name: "poetry" if name == "poetry" else None)
+    monkeypatch.setattr("pyvessy.core.env_detector.shutil.which", lambda name: "poetry" if name == "poetry" else None)
 
     def fake_run(cmd, **kwargs):
         return subprocess.CompletedProcess(
@@ -175,7 +175,7 @@ def test_detect_poetry_envs_and_deduplication(tmp_path: Path, monkeypatch) -> No
             stderr="",
         )
 
-    monkeypatch.setattr("pycairn.core.env_detector.subprocess.run", fake_run)
+    monkeypatch.setattr("pyvessy.core.env_detector.subprocess.run", fake_run)
 
     envs = detect_environments(proj)
     assert len(envs) == 2

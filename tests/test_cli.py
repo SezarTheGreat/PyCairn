@@ -1,4 +1,4 @@
-"""Tests for pycairn.cli."""
+"""Tests for pyvessy.cli."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from pycairn.cli import app
+from pyvessy.cli import app
 
 runner = CliRunner()
 

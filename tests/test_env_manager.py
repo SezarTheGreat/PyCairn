@@ -1,4 +1,4 @@
-"""Tests for pycairn.core.env_manager."""
+"""Tests for pyvessy.core.env_manager."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from pycairn.core.env_manager import (
+from pyvessy.core.env_manager import (
     CommandResult,
     build_activated_subshell_env,
     clean_uv_cache,
@@ -23,8 +23,8 @@ from pycairn.core.env_manager import (
     run_uv_command,
     sync_environment,
 )
-from pycairn.core.models import EnvKind
-from pycairn.core.python_versions import format_uv_version
+from pyvessy.core.models import EnvKind
+from pyvessy.core.python_versions import format_uv_version
 
 
 def test_activate_command_and_subshell_env(tmp_path: Path) -> None:
@@ -90,7 +90,7 @@ async def test_declare_package_pyproject(tmp_path: Path, monkeypatch) -> None:
         calls.append(args)
         return CommandResult(command=["uv", *args], returncode=0)
 
-    monkeypatch.setattr("pycairn.core.env_manager.run_uv_command", fake_run_uv)
+    monkeypatch.setattr("pyvessy.core.env_manager.run_uv_command", fake_run_uv)
     res = await declare_package(tmp_path, "pillow", installed_version="13.0.0")
     assert res.returncode == 0
     assert calls == [["add", "pillow"]]
@@ -124,7 +124,7 @@ async def test_pin_package_version_pyproject_and_requirements(tmp_path: Path, mo
         calls.append(args)
         return CommandResult(command=["uv", *args], returncode=0)
 
-    monkeypatch.setattr("pycairn.core.env_manager.run_uv_command", fake_run_uv)
+    monkeypatch.setattr("pyvessy.core.env_manager.run_uv_command", fake_run_uv)
     res = await pin_package_version(tmp_path, None, "pillow", "13.0.0")
     assert res.returncode == 0
     assert calls == [["add", "pillow==13.0.0"]]
@@ -146,7 +146,7 @@ async def test_pin_python_version(tmp_path: Path, monkeypatch) -> None:
         calls.append(args)
         return CommandResult(command=["uv", *args], returncode=0)
 
-    monkeypatch.setattr("pycairn.core.env_manager.run_uv_command", fake_run_uv)
+    monkeypatch.setattr("pyvessy.core.env_manager.run_uv_command", fake_run_uv)
     res = await pin_python_version(tmp_path, "3.13.15")
     assert res.returncode == 0
     assert calls == [["python", "pin", "3.13.15"]]
@@ -160,7 +160,7 @@ async def test_sync_environment_pyproject_requirements_and_none(tmp_path: Path, 
         calls.append(args)
         return CommandResult(command=["uv", *args], returncode=0)
 
-    monkeypatch.setattr("pycairn.core.env_manager.run_uv_command", fake_run_uv)
+    monkeypatch.setattr("pyvessy.core.env_manager.run_uv_command", fake_run_uv)
     py_exe = tmp_path / ".venv" / "Scripts" / "python.exe"
 
     # No manifest -> error
@@ -195,7 +195,7 @@ async def test_export_requirements_uv_export_and_freeze_lf(tmp_path: Path, monke
             await on_output("[done]")
         return CommandResult(command=["uv", *args], returncode=0)
 
-    monkeypatch.setattr("pycairn.core.env_manager.run_uv_command", fake_run_uv)
+    monkeypatch.setattr("pyvessy.core.env_manager.run_uv_command", fake_run_uv)
     py_exe = tmp_path / "python.exe"
     out = tmp_path / "requirements.txt"
 
@@ -223,7 +223,7 @@ async def test_lock_project_with_and_without_pyproject(tmp_path: Path, monkeypat
         calls.append(args)
         return CommandResult(command=["uv", *args], returncode=0)
 
-    monkeypatch.setattr("pycairn.core.env_manager.run_uv_command", fake_run_uv)
+    monkeypatch.setattr("pyvessy.core.env_manager.run_uv_command", fake_run_uv)
 
     res_missing = await lock_project(tmp_path)
     assert res_missing.returncode == 1
@@ -243,7 +243,7 @@ async def test_prune_and_clean_uv_cache(tmp_path: Path, monkeypatch) -> None:
         calls.append(args)
         return CommandResult(command=["uv", *args], returncode=0)
 
-    monkeypatch.setattr("pycairn.core.env_manager.run_uv_command", fake_run_uv)
+    monkeypatch.setattr("pyvessy.core.env_manager.run_uv_command", fake_run_uv)
     assert (await prune_uv_cache(tmp_path)).returncode == 0
     assert (await clean_uv_cache(tmp_path)).returncode == 0
     assert calls == [["cache", "prune"], ["cache", "clean"]]

@@ -23,32 +23,32 @@
   <a href="https://textual.textualize.io/">
     <img alt="Built with Textual" src="https://shieldcn.dev/badge/TUI-Textual-7c3aed.svg?variant=secondary&size=xs" />
   </a>
-  <a href="https://github.com/SezarTheGreat/PyCairn/stargazers">
-    <img alt="GitHub stars" src="https://shieldcn.dev/github/stars/SezarTheGreat/PyCairn.svg?variant=secondary&size=xs" />
+  <a href="https://github.com/SezarTheGreat/PyVessy/stargazers">
+    <img alt="GitHub stars" src="https://shieldcn.dev/github/stars/SezarTheGreat/PyVessy.svg?variant=secondary&size=xs" />
   </a>
-  <a href="https://github.com/SezarTheGreat/PyCairn/commits/main">
-    <img alt="Last commit" src="https://shieldcn.dev/github/last-commit/SezarTheGreat/PyCairn.svg?variant=secondary&size=xs" />
+  <a href="https://github.com/SezarTheGreat/PyVessy/commits/main">
+    <img alt="Last commit" src="https://shieldcn.dev/github/last-commit/SezarTheGreat/PyVessy.svg?variant=secondary&size=xs" />
   </a>
   <a href="LICENSE">
     <img alt="MIT License" src="https://shieldcn.dev/badge/license-MIT-22c55e.svg?variant=secondary&size=xs" />
   </a>
 </p>
 
-**PyCairn** (`pycairn` / `pyc`) is a `lazygit`-style interactive TUI and CLI dashboard for Python virtual environments, live AST dependency tracking, PyPI package browsing, security auditing, and global Python version management—powered by `uv` and Textual.
+**PyVessy** (`pyvessy` / `pyc`) is a `lazygit`-style interactive TUI and CLI dashboard for Python virtual environments, live AST dependency tracking, PyPI package browsing, security auditing, and global Python version management—powered by `uv` and Textual.
 
 <p align="center">
-  <img src="docs/assets/demo.svg" alt="PyCairn TUI Preview" width="880" />
+  <img src="docs/assets/demo.svg" alt="PyVessy TUI Preview" width="880" />
 </p>
 
 ---
 
-## Why PyCairn?
+## Why PyVessy?
 
 | Area | What it does |
 | :--- | :--- |
 | **Live AST Dependency Radar** | Scans project source files via `ast` and classifies every dependency into 5 states: `SYNCED`, `MISSING`, `UNDECLARED`, `UNUSED`, and `IGNORED`. Maps import aliases (e.g., `PIL` → `pillow`), tracks exact `file:line` import locations, watches file changes via `watchfiles`, and survives syntax errors without aborting the scan. |
 | **Multi-Tool Environment Discovery** | Detects `uv`, standard `.venv`/`venv`, Conda/Mamba, and Poetry environments (plus system interpreters). Computes directory sizes asynchronously and blocks accidental deletion of external Conda/Poetry environments outside the project root. |
-| **Global Python Version Manager** | Wraps `uv python` to list installed and downloadable interpreters, install standalone builds (including to custom directories persisted in `~/.config/pycairn/config.toml`), upgrade/uninstall `uv`-managed versions, pin project versions (`.python-version`), and set global defaults. |
+| **Global Python Version Manager** | Wraps `uv python` to list installed and downloadable interpreters, install standalone builds (including to custom directories persisted in `~/.config/pyvessy/config.toml`), upgrade/uninstall `uv`-managed versions, pin project versions (`.python-version`), and set global defaults. |
 | **Built-in PyPI Browser & Async Queue** | Caches the PEP 691 Simple index locally for fast offline-friendly fuzzy search. Executes `uv add`, `uv pip install`, Python installs, and direct `.whl` streaming downloads in a bounded `asyncio` queue (`max_concurrency=2`) with byte progress, speed/ETA tracking, and SHA-256 verification. |
 | **Health, Security & Bloat Diagnostics** | Audits installed packages against **OSV.dev** CVEs, detects broken requirements via `uv pip check`, scans `.dist-info/METADATA` licenses (flagging `COPYLEFT` and `UNKNOWN`), highlights outdated packages (`↑`), reports per-package disk sizes, and renders interactive `Required By` / `Depends On` dependency trees. |
 | **High-Trust QoL Workflows** | Supports multi-select (`Space`) bulk actions, `uv --dry-run` diff preview modals before upgrades/uninstalls, session rollback (`z`) from `uv pip freeze` snapshots (stack depth 10), column sorting (`S`), live filtering (`/`), and context-aware clipboard yank (`y`). |
@@ -68,26 +68,26 @@ Install globally as an isolated CLI tool with `uv`:
 
 ```bash
 # Directly from GitHub
-uv tool install git+https://github.com/SezarTheGreat/PyCairn.git
+uv tool install git+https://github.com/SezarTheGreat/PyVessy.git
 
 # Or editable from a local clone
-git clone https://github.com/SezarTheGreat/PyCairn.git
-cd PyCairn
+git clone https://github.com/SezarTheGreat/PyVessy.git
+cd PyVessy
 uv tool install -e .
 ```
 
 ### Launch
 
-Both `pycairn` and the short alias `pyc` launch the interactive TUI:
+Both `pyvessy` and the short alias `pyc` launch the interactive TUI:
 
 ```bash
 # Open in the current directory
-pycairn
+pyvessy
 # or
 pyc
 
 # Target a specific project root
-pycairn --path /path/to/project
+pyvessy --path /path/to/project
 pyc -p ../my-service
 ```
 
@@ -95,12 +95,12 @@ pyc -p ../my-service
 
 ## TUI Architecture (Windows & Tabs)
 
-PyCairn follows a `lazygit`-inspired split layout with numbered panels and underline tabs.
+PyVessy follows a `lazygit`-inspired split layout with numbered panels and underline tabs.
 
 | Window | Tabs | Purpose |
 | :--- | :--- | :--- |
-| **`[0] PyCairn`** | *(toggleable)* | Compact status box in the left column; pressing `0` toggles the ASCII intro banner in the Command Log slot. |
-| **`[1] Context`** | `Environments` · `Manifests` · `Cache` | Switch/inspect/create/delete virtual environments, check manifest status (`pyproject.toml`, `requirements.txt`, `uv.lock`, `.pycairn.toml`, `.python-version`), and inspect/prune/clean the `uv` cache. |
+| **`[0] PyVessy`** | *(toggleable)* | Compact status box in the left column; pressing `0` toggles the ASCII intro banner in the Command Log slot. |
+| **`[1] Context`** | `Environments` · `Manifests` · `Cache` | Switch/inspect/create/delete virtual environments, check manifest status (`pyproject.toml`, `requirements.txt`, `uv.lock`, `.pyvessy.toml`, `.python-version`), and inspect/prune/clean the `uv` cache. |
 | **`[2] Runtime`** | `Python Versions` · `Project` | Manage local, `uv`-managed, global, and downloadable Python versions; view project metadata (`requires-python`, `.python-version` mismatch warnings, active env, `uv` version, outdated check setting). |
 | **`[3] Packages`** | `Dependencies` · `Search PyPI` · `Audit` · `Tree` · `Queue` | Inspect AST-synced dependencies, search PyPI with live metadata previews, review OSV CVEs / `uv pip check` conflicts / licenses, browse dependency trees, and monitor background downloads. |
 | **Command Log** | *(toggleable)* | Streams live `uv` subprocess output and audit logs at the bottom of the screen (`l`). |
@@ -109,7 +109,7 @@ PyCairn follows a `lazygit`-inspired split layout with numbered panels and under
 
 ## Complete Keybindings Reference
 
-All bindings below are verified directly against `src/pycairn/tui/`.
+All bindings below are verified directly against `src/pyvessy/tui/`.
 
 ### Global Navigation
 
@@ -119,7 +119,7 @@ All bindings below are verified directly against `src/pycairn/tui/`.
 | `Tab` / `Shift+Tab` | Cycle active panel (inside the Dependency Tree modal, toggles mode) |
 | `[` / `]` | Switch to previous / next tab inside the focused panel |
 | `j` / `k` or `↑` / `↓` | Move cursor down / up |
-| `0` | Toggle `[0] PyCairn` intro banner |
+| `0` | Toggle `[0] PyVessy` intro banner |
 | `l` | Toggle Command Log drawer |
 | `Q` | Jump to `[3] Packages` → `Queue` tab |
 | `z` | Undo last upgrade/uninstall via `uv pip freeze` snapshot |
@@ -127,7 +127,7 @@ All bindings below are verified directly against `src/pycairn/tui/`.
 | `r` | Refresh project snapshot |
 | `?` | Open keybinding help modal |
 | `Esc` | Close intro banner, exit `Search PyPI` back to `Dependencies`, clear filter, or hide log |
-| `q` | Quit PyCairn |
+| `q` | Quit PyVessy |
 
 ### Panel `[1]` Context
 
@@ -168,7 +168,7 @@ All bindings below are verified directly against `src/pycairn/tui/`.
 | **Dependencies** | `u` | Upgrade highlighted/selected package(s) with dry-run diff preview |
 | **Dependencies** | `x` | Uninstall highlighted/selected package(s) with dry-run diff preview |
 | **Dependencies** | `d` | Declare `UNDECLARED` package(s) in project manifest |
-| **Dependencies** | `I` | Toggle `UNUSED` / `IGNORED` status in `.pycairn.toml` |
+| **Dependencies** | `I` | Toggle `UNUSED` / `IGNORED` status in `.pyvessy.toml` |
 | **Dependencies** | `A` | Jump to `Audit` tab and run OSV.dev vulnerability scan |
 | **Dependencies** | `t` | Open `Tree` tab for highlighted installed package |
 | **Dependencies** | `e` | Open Manifest & Sync modal |
@@ -209,17 +209,17 @@ All bindings below are verified directly against `src/pycairn/tui/`.
 
 ## CLI Reference
 
-When invoked without a subcommand, `pycairn` (or `pyc`) opens the TUI.
+When invoked without a subcommand, `pyvessy` (or `pyc`) opens the TUI.
 
 ### Options
 
 | Command / Flag | Description |
 | :--- | :--- |
-| `pycairn` / `pyc` | Launch the interactive TUI for the current directory. |
+| `pyvessy` / `pyc` | Launch the interactive TUI for the current directory. |
 | `--path`, `-p <dir>` | Project root directory (defaults to `.`). |
-| `--version`, `-V` | Print the installed `pycairn` version and exit. |
+| `--version`, `-V` | Print the installed `pyvessy` version and exit. |
 
-### `pycairn inspect`
+### `pyvessy inspect`
 
 Run a non-interactive snapshot of environments, Python versions, and AST dependency status:
 
@@ -232,25 +232,25 @@ Run a non-interactive snapshot of environments, Python versions, and AST depende
 
 ```bash
 # Pretty table summary
-pycairn inspect
+pyvessy inspect
 
 # Inspect another project against a specific environment
 pyc inspect --path ../api --env ../api/.venv
 
 # Machine-readable JSON output for CI/scripts
-pycairn inspect --json --all-pythons > snapshot.json
+pyvessy inspect --json --all-pythons > snapshot.json
 ```
 
 ---
 
 ## Configuration
 
-### Project Config (`.pycairn.toml` or `[tool.pycairn]`)
+### Project Config (`.pyvessy.toml` or `[tool.pyvessy]`)
 
-PyCairn checks `.pycairn.toml` in the project root first, then falls back to `[tool.pycairn]` in `pyproject.toml`. Toggling an unused package with `I` writes directly to `.pycairn.toml` (seeding from `[tool.pycairn]` if creating the file for the first time).
+PyVessy checks `.pyvessy.toml` in the project root first, then falls back to `[tool.pyvessy]` in `pyproject.toml`. Toggling an unused package with `I` writes directly to `.pyvessy.toml` (seeding from `[tool.pyvessy]` if creating the file for the first time).
 
 ```toml
-# .pycairn.toml (or place under [tool.pycairn] in pyproject.toml)
+# .pyvessy.toml (or place under [tool.pyvessy] in pyproject.toml)
 
 # Canonicalized package names ignored when reported as UNUSED
 ignore_unused = ["pytest", "ruff", "python-dotenv"]
@@ -262,7 +262,7 @@ ignore_dirs = ["migrations", "generated", "scripts/scratch"]
 check_outdated = true
 ```
 
-### User Config (`~/.config/pycairn/config.toml`)
+### User Config (`~/.config/pyvessy/config.toml`)
 
 Custom Python download directories configured from the `[2] Runtime` download modal (`i`) are persisted under `[python]`:
 
@@ -276,17 +276,17 @@ custom_dirs = ["/path/to/pythons"]
 
 ## Project Architecture & Development
 
-`pycairn.core` contains all environment discovery, AST scanning, PyPI/OSV networking, `uv` subprocess wrappers, and snapshot models with zero Textual dependencies. `pycairn.tui` consumes those modules through background Textual workers so the UI stays responsive during network and subprocess operations.
+`pyvessy.core` contains all environment discovery, AST scanning, PyPI/OSV networking, `uv` subprocess wrappers, and snapshot models with zero Textual dependencies. `pyvessy.tui` consumes those modules through background Textual workers so the UI stays responsive during network and subprocess operations.
 
 ```text
-src/pycairn/
+src/pyvessy/
 ├── __init__.py
 ├── __main__.py
-├── cli.py                  # Typer CLI entry point (`pycairn` / `pyc`)
+├── cli.py                  # Typer CLI entry point (`pyvessy` / `pyc`)
 ├── core/                   # Framework-agnostic engine
 │   ├── ast_scanner.py      # AST import scanner + file:line location tracking
 │   ├── auditor.py          # `uv pip check` conflicts + .dist-info license scanner
-│   ├── config.py           # `.pycairn.toml` / `[tool.pycairn]` loader & writer
+│   ├── config.py           # `.pyvessy.toml` / `[tool.pyvessy]` loader & writer
 │   ├── dep_tree.py         # Forward & reverse dependency graph builder
 │   ├── download_manager.py # Bounded asyncio queue (uv add/install/python + .whl streaming)
 │   ├── env_detector.py     # uv, venv, Conda/Mamba, Poetry discovery & disk sizing
@@ -303,7 +303,7 @@ src/pycairn/
 │   ├── vuln_auditor.py     # OSV.dev batch CVE auditor
 │   └── watcher.py          # watchfiles async change stream
 └── tui/                    # Textual application
-    ├── app.py              # PycairnApp, global bindings, worker orchestration
+    ├── app.py              # PyvessyApp, global bindings, worker orchestration
     ├── clipboard.py
     ├── diff_preview_modal.py
     ├── intro_panel.py
@@ -330,8 +330,8 @@ src/pycairn/
 ### Local Development & Tests
 
 ```bash
-git clone https://github.com/SezarTheGreat/PyCairn.git
-cd PyCairn
+git clone https://github.com/SezarTheGreat/PyVessy.git
+cd PyVessy
 
 # Install dependencies including dev tools (pytest, pytest-asyncio)
 uv sync --extra dev
@@ -344,6 +344,6 @@ pytest -v
 
 ## Contributing & License
 
-Issues and pull requests are welcome at [github.com/SezarTheGreat/PyCairn](https://github.com/SezarTheGreat/PyCairn). When changing TUI bindings or CLI options, include matching test coverage under `tests/`.
+Issues and pull requests are welcome at [github.com/SezarTheGreat/PyVessy](https://github.com/SezarTheGreat/PyVessy). When changing TUI bindings or CLI options, include matching test coverage under `tests/`.
 
 Released under the [MIT License](LICENSE).

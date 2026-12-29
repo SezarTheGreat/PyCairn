@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "pycairn"
+name = "pyvessy"
 version = "0.1.0"
 description = "An interactive TUI & CLI dashboard for Python virtual environments and dependencies."
 readme = "README.md"
@@ -24,12 +24,13 @@ dev = [
 ]
 
 [project.scripts]
-pycairn = "pycairn.cli:app"
-pyc = "pycairn.cli:app"
+pyvessy = "pyvessy.cli:app"
+pyc = "pyvessy.cli:app"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/pycairn"]
+packages = ["src/pyvessy"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

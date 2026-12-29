@@ -1,8 +1,8 @@
-"""Tests for pycairn.core.dep_tree."""
+"""Tests for pyvessy.core.dep_tree."""
 
 from __future__ import annotations
 
-from pycairn.core.dep_tree import build_dependency_graph
+from pyvessy.core.dep_tree import build_dependency_graph
 
 
 def test_reverse_and_forward_trees_with_constraints() -> None:

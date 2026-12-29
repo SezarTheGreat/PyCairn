@@ -1,4 +1,4 @@
-"""Tests for PyCairn's top 5 QoL and feature upgrades."""
+"""Tests for PyVessy's top 5 QoL and feature upgrades."""
 
 from __future__ import annotations
 
@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from pycairn.core.auditor import (
+from pyvessy.core.auditor import (
     classify_license_flag,
     parse_pip_check_output,
     scan_installed_licenses,
 )
-from pycairn.core.env_manager import DryRunDiff, parse_uv_dry_run
-from pycairn.core.history import SessionHistory
-from pycairn.core.models import (
+from pyvessy.core.env_manager import DryRunDiff, parse_uv_dry_run
+from pyvessy.core.history import SessionHistory
+from pyvessy.core.models import (
     DependencyRecord,
     DependencyStatus,
     EnvInfo,
@@ -21,10 +21,10 @@ from pycairn.core.models import (
     ProjectSnapshot,
     VulnerabilityInfo,
 )
-from pycairn.core.size_calculator import compute_package_sizes, format_pkg_size
-from pycairn.tui.app import PycairnApp
-from pycairn.tui.diff_preview_modal import DiffPreviewModal
-from pycairn.tui.widgets.deps_panel import DepsPanel
+from pyvessy.core.size_calculator import compute_package_sizes, format_pkg_size
+from pyvessy.tui.app import PyvessyApp
+from pyvessy.tui.diff_preview_modal import DiffPreviewModal
+from pyvessy.tui.widgets.deps_panel import DepsPanel
 
 
 # ---------------------------------------------------------------------------
@@ -93,9 +93,9 @@ async def test_tui_sort_cycling_and_multiselect(tmp_path: Path, monkeypatch) -> 
         uv_available=True,
         uv_version="uv 0.11.32",
     )
-    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
-    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
+    app = PyvessyApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -150,11 +150,11 @@ def test_parse_uv_dry_run() -> None:
 @pytest.mark.asyncio
 async def test_diff_preview_modal_confirm_and_cancel(tmp_path: Path, monkeypatch) -> None:
     snapshot = ProjectSnapshot(project_root=tmp_path, uv_available=True, uv_version="uv 0.11.32")
-    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
     diff = DryRunDiff(added=["httpx==0.28.0"], upgraded=[], removed=[])
     results: list[bool | None] = []
 
-    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
+    app = PyvessyApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         app.push_screen(DiffPreviewModal("Test", "Install httpx", diff), results.append)
         await pilot.pause()
@@ -234,7 +234,7 @@ def test_session_history_bounds_and_lifo(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_tui_context_aware_yank(tmp_path: Path, monkeypatch) -> None:
     copied: list[str] = []
-    monkeypatch.setattr("pycairn.tui.app.copy_text", lambda app, text: copied.append(text) or True)
+    monkeypatch.setattr("pyvessy.tui.app.copy_text", lambda app, text: copied.append(text) or True)
 
     env = EnvInfo(
         name=".venv",
@@ -265,9 +265,9 @@ async def test_tui_context_aware_yank(tmp_path: Path, monkeypatch) -> None:
         uv_available=True,
         uv_version="uv 0.11.32",
     )
-    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
-    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
+    app = PyvessyApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()

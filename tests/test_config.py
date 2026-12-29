@@ -1,4 +1,4 @@
-"""Tests for pycairn.core.config."""
+"""Tests for pyvessy.core.config."""
 
 from __future__ import annotations
 
@@ -6,16 +6,16 @@ from pathlib import Path
 
 import pytest
 
-from pycairn.core.config import (
+from pyvessy.core.config import (
     add_ignored_unused_package,
     load_config,
     remove_ignored_unused_package,
 )
 
 
-def test_config_precedence_pycairn_toml_over_pyproject(tmp_path: Path) -> None:
+def test_config_precedence_pyvessy_toml_over_pyproject(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.pycairn]\n'
+        '[tool.pyvessy]\n'
         'ignore_unused = ["Ruff"]\n'
         'ignore_dirs = ["migrations"]\n'
         'check_outdated = false\n',
@@ -27,19 +27,19 @@ def test_config_precedence_pycairn_toml_over_pyproject(tmp_path: Path) -> None:
     assert cfg_py.ignore_dirs == ["migrations"]
     assert cfg_py.check_outdated is False
 
-    (tmp_path / ".pycairn.toml").write_text(
+    (tmp_path / ".pyvessy.toml").write_text(
         'ignore_unused = ["PyTest_Asyncio", "pytest-asyncio", "MyPy"]\n'
         'check_outdated = true\n',
         encoding="utf-8",
     )
     cfg_local = load_config(tmp_path)
-    assert cfg_local.source == ".pycairn.toml"
+    assert cfg_local.source == ".pyvessy.toml"
     assert cfg_local.ignore_unused == ["pytest-asyncio", "mypy"]
     assert cfg_local.check_outdated is True
 
 
 def test_config_malformed_toml_falls_back_with_warning(tmp_path: Path) -> None:
-    (tmp_path / ".pycairn.toml").write_text("ignore_unused = [broken\n", encoding="utf-8")
+    (tmp_path / ".pyvessy.toml").write_text("ignore_unused = [broken\n", encoding="utf-8")
     cfg = load_config(tmp_path)
     assert cfg.ignore_unused == []
     assert cfg.check_outdated is True
@@ -48,16 +48,16 @@ def test_config_malformed_toml_falls_back_with_warning(tmp_path: Path) -> None:
 
 
 def test_add_ignored_unused_package_preserves_and_seeds(tmp_path: Path) -> None:
-    # Seeds from [tool.pycairn] without modifying pyproject.toml
+    # Seeds from [tool.pyvessy] without modifying pyproject.toml
     pyproject = tmp_path / "pyproject.toml"
     original_pyproject = (
         '[project]\nname = "demo"\n\n'
-        '[tool.pycairn]\nignore_dirs = ["vendor"]\ncheck_outdated = false\n'
+        '[tool.pyvessy]\nignore_dirs = ["vendor"]\ncheck_outdated = false\n'
     )
     pyproject.write_text(original_pyproject, encoding="utf-8")
 
     cfg_path = add_ignored_unused_package(tmp_path, "PyTest_Asyncio")
-    assert cfg_path == tmp_path / ".pycairn.toml"
+    assert cfg_path == tmp_path / ".pyvessy.toml"
     assert pyproject.read_text(encoding="utf-8") == original_pyproject
 
     cfg = load_config(tmp_path)
@@ -75,7 +75,7 @@ def test_add_ignored_unused_package_preserves_and_seeds(tmp_path: Path) -> None:
 
 
 def test_add_ignored_unused_package_refuses_malformed_file(tmp_path: Path) -> None:
-    (tmp_path / ".pycairn.toml").write_text("ignore_unused = [oops\n", encoding="utf-8")
+    (tmp_path / ".pyvessy.toml").write_text("ignore_unused = [oops\n", encoding="utf-8")
     with pytest.raises(ValueError, match="malformed"):
         add_ignored_unused_package(tmp_path, "ruff")
 

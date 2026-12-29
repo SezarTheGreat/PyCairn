@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from pycairn.core.pypi_index import (
+from pyvessy.core.pypi_index import (
     SIMPLE_ACCEPT_HEADER,
     PackageDetail,
     clear_index_memory_cache,
@@ -17,8 +17,8 @@ from pycairn.core.pypi_index import (
     search_packages,
     sync_index,
 )
-from pycairn.tui.app import PycairnApp
-from pycairn.tui.pypi_browser_modal import PyPIBrowserModal
+from pyvessy.tui.app import PyvessyApp
+from pyvessy.tui.pypi_browser_modal import PyPIBrowserModal
 
 
 @pytest.mark.asyncio
@@ -132,10 +132,10 @@ async def test_fetch_package_detail_success_and_404() -> None:
 
 @pytest.mark.asyncio
 async def test_tui_pypi_browser_opens_filters_and_closes(tmp_path: Path, monkeypatch) -> None:
-    from pycairn.core.models import ProjectSnapshot
+    from pyvessy.core.models import ProjectSnapshot
 
     snapshot = ProjectSnapshot(project_root=tmp_path, uv_available=True, uv_version="uv 0.11.32")
-    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
     async def fake_sync(force: bool = False, cache_path=None, client=None):
         return tmp_path / "pypi_names.txt"
@@ -154,13 +154,13 @@ async def test_tui_pypi_browser_opens_filters_and_closes(tmp_path: Path, monkeyp
             versions=["0.28.1"],
         )
 
-    monkeypatch.setattr("pycairn.tui.widgets.deps_panel.sync_index", fake_sync)
-    monkeypatch.setattr("pycairn.tui.widgets.deps_panel.search_packages", fake_search)
-    monkeypatch.setattr("pycairn.tui.widgets.deps_panel.fetch_package_detail", fake_detail)
+    monkeypatch.setattr("pyvessy.tui.widgets.deps_panel.sync_index", fake_sync)
+    monkeypatch.setattr("pyvessy.tui.widgets.deps_panel.search_packages", fake_search)
+    monkeypatch.setattr("pyvessy.tui.widgets.deps_panel.fetch_package_detail", fake_detail)
 
-    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
+    app = PyvessyApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
-        from pycairn.tui.widgets.deps_panel import DepsPanel
+        from pyvessy.tui.widgets.deps_panel import DepsPanel
 
         await app.workers.wait_for_complete()
         await pilot.pause()

@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from pycairn.core.download_manager import (
+from pyvessy.core.download_manager import (
     DownloadManager,
     DownloadTask,
     TaskMode,
     TaskStatus,
 )
-from pycairn.tui.app import PycairnApp
-from pycairn.tui.widgets.deps_panel import DepsPanel
+from pyvessy.tui.app import PyvessyApp
+from pyvessy.tui.widgets.deps_panel import DepsPanel
 
 
 @pytest.mark.asyncio
@@ -168,12 +168,12 @@ async def test_retry_failed_and_clear_completed(tmp_path: Path) -> None:
 async def test_tui_queue_drawer_opens_renders_and_closes(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from pycairn.core.models import ProjectSnapshot
+    from pyvessy.core.models import ProjectSnapshot
 
     snapshot = ProjectSnapshot(project_root=tmp_path, uv_available=True, uv_version="uv 0.11.32")
-    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
-    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
+    app = PyvessyApp(project_root=tmp_path, enable_watcher=False)
     # Prevent real uv execution during UI test
     monkeypatch.setattr(
         app.download_manager,

@@ -1,4 +1,4 @@
-"""Comprehensive end-to-end automated test suite for pycairn.
+"""Comprehensive end-to-end automated test suite for pyvessy.
 
 Exercises both the core engine / CLI and the Textual TUI (via `app.run_test()`)
 with real temporary project directories and mocked external boundaries
@@ -16,28 +16,28 @@ import pytest
 from typer.testing import CliRunner
 
 from conftest import create_fake_venv
-from pycairn import __version__
-from pycairn.cli import app as cli_app
-from pycairn.core.config import load_config
-from pycairn.core.env_detector import detect_environments
-from pycairn.core.env_manager import CommandResult
-from pycairn.core.models import DependencyStatus, EnvInfo, EnvKind, ProjectSnapshot, PythonVersionInfo
-from pycairn.core.pkg_inspector import EnvPackageProbe, InstalledDist
-from pycairn.core.pypi_client import clear_pypi_cache
-from pycairn.core.python_versions import format_uv_version, get_uv_info
-from pycairn.core.snapshot import build_snapshot
-from pycairn.core.vuln_auditor import OSV_QUERYBATCH_URL, OSV_VULN_URL, clear_vuln_cache
-from pycairn.tui.app import PycairnApp
-from pycairn.tui.screens.modals import HelpModal
-from pycairn.tui.widgets.cache_modal import CacheCleanupModal
-from pycairn.tui.widgets.command_log import CommandLogPanel
-from pycairn.tui.widgets.deps_panel import DepsPanel
-from pycairn.tui.widgets.env_panel import EnvItem, EnvPanel
-from pycairn.tui.widgets.header_bar import HeaderBar
-from pycairn.tui.widgets.python_panel import PythonPanel
-from pycairn.tui.widgets.sync_modal import ManifestSyncModal
-from pycairn.tui.widgets.tree_modal import DependencyTreeModal
-from pycairn.tui.widgets.version_modal import PackageVersionModal
+from pyvessy import __version__
+from pyvessy.cli import app as cli_app
+from pyvessy.core.config import load_config
+from pyvessy.core.env_detector import detect_environments
+from pyvessy.core.env_manager import CommandResult
+from pyvessy.core.models import DependencyStatus, EnvInfo, EnvKind, ProjectSnapshot, PythonVersionInfo
+from pyvessy.core.pkg_inspector import EnvPackageProbe, InstalledDist
+from pyvessy.core.pypi_client import clear_pypi_cache
+from pyvessy.core.python_versions import format_uv_version, get_uv_info
+from pyvessy.core.snapshot import build_snapshot
+from pyvessy.core.vuln_auditor import OSV_QUERYBATCH_URL, OSV_VULN_URL, clear_vuln_cache
+from pyvessy.tui.app import PyvessyApp
+from pyvessy.tui.screens.modals import HelpModal
+from pyvessy.tui.widgets.cache_modal import CacheCleanupModal
+from pyvessy.tui.widgets.command_log import CommandLogPanel
+from pyvessy.tui.widgets.deps_panel import DepsPanel
+from pyvessy.tui.widgets.env_panel import EnvItem, EnvPanel
+from pyvessy.tui.widgets.header_bar import HeaderBar
+from pyvessy.tui.widgets.python_panel import PythonPanel
+from pyvessy.tui.widgets.sync_modal import ManifestSyncModal
+from pyvessy.tui.widgets.tree_modal import DependencyTreeModal
+from pyvessy.tui.widgets.version_modal import PackageVersionModal
 
 runner = CliRunner()
 
@@ -110,7 +110,7 @@ def _create_five_state_repo(tmp_path: Path) -> Path:
         ']\n',
         encoding="utf-8",
     )
-    (tmp_path / ".pycairn.toml").write_text(
+    (tmp_path / ".pyvessy.toml").write_text(
         'ignore_unused = ["ignored-lib"]\n',
         encoding="utf-8",
     )
@@ -154,7 +154,7 @@ def test_cli_inspect_json_full_schema(tmp_path: Path, monkeypatch: pytest.Monkey
             "ignored_lib": ["ignored-lib"],
         },
     )
-    monkeypatch.setattr("pycairn.core.snapshot.probe_environment_packages", lambda _: fake_probe)
+    monkeypatch.setattr("pyvessy.core.snapshot.probe_environment_packages", lambda _: fake_probe)
 
     result = runner.invoke(cli_app, ["inspect", "--json", "--path", str(repo)])
     assert result.exit_code == 0
@@ -197,7 +197,7 @@ def test_ast_scanner_and_five_state_classification(
             "ignored_lib": ["ignored-lib"],
         },
     )
-    monkeypatch.setattr("pycairn.core.snapshot.probe_environment_packages", lambda _: fake_probe)
+    monkeypatch.setattr("pyvessy.core.snapshot.probe_environment_packages", lambda _: fake_probe)
 
     snapshot = build_snapshot(project_root=repo)
     assert snapshot.pinned_python_version == "3.12"
@@ -242,7 +242,7 @@ async def test_e2e_vuln_audit_badge_and_modal(
         installed={"requests": "2.31.0"},
         import_to_dist={"requests": ["requests"]},
     )
-    monkeypatch.setattr("pycairn.core.snapshot.probe_environment_packages", lambda _: fake_probe)
+    monkeypatch.setattr("pyvessy.core.snapshot.probe_environment_packages", lambda _: fake_probe)
 
     def fake_urlopen(req: Any, timeout: float = 8.0) -> _FakeHTTPResponse:
         url = req.full_url if hasattr(req, "full_url") else str(req)
@@ -273,7 +273,7 @@ async def test_e2e_vuln_audit_badge_and_modal(
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
 
-    app = PycairnApp(project_root=repo, enable_watcher=False)
+    app = PyvessyApp(project_root=repo, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -329,7 +329,7 @@ async def test_e2e_dep_tree_circular_and_tab_toggle(
         '[project]\nname = "demo"\nversion = "0.1.0"\ndependencies = ["alpha>=1.0"]\n',
         encoding="utf-8",
     )
-    monkeypatch.setattr("pycairn.core.snapshot.probe_environment_packages", lambda _: fake_probe)
+    monkeypatch.setattr("pyvessy.core.snapshot.probe_environment_packages", lambda _: fake_probe)
 
     circular_payload = json.dumps(
         {
@@ -347,9 +347,9 @@ async def test_e2e_dep_tree_circular_and_tab_toggle(
             return subprocess.CompletedProcess(cmd, 0, stdout=circular_payload, stderr="")
         return real_run(cmd, *args, **kwargs)
 
-    monkeypatch.setattr("pycairn.core.dep_tree.subprocess.run", fake_run)
+    monkeypatch.setattr("pyvessy.core.dep_tree.subprocess.run", fake_run)
 
-    app = PycairnApp(project_root=repo, enable_watcher=False)
+    app = PyvessyApp(project_root=repo, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -402,7 +402,7 @@ async def test_e2e_outdated_indicator_and_config_opt_out(
         installed={"requests": "2.31.0"},
         import_to_dist={"requests": ["requests"]},
     )
-    monkeypatch.setattr("pycairn.core.snapshot.probe_environment_packages", lambda _: fake_probe)
+    monkeypatch.setattr("pyvessy.core.snapshot.probe_environment_packages", lambda _: fake_probe)
 
     pypi_calls: list[str] = []
 
@@ -420,12 +420,12 @@ async def test_e2e_outdated_indicator_and_config_opt_out(
         )
 
     # Override conftest's autouse stub to run the real PyPI client end-to-end
-    import pycairn.core.pypi_client as pypi_client
+    import pyvessy.core.pypi_client as pypi_client
 
-    monkeypatch.setattr("pycairn.tui.app.check_outdated_packages", pypi_client.check_outdated_packages)
+    monkeypatch.setattr("pyvessy.tui.app.check_outdated_packages", pypi_client.check_outdated_packages)
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
 
-    app = PycairnApp(project_root=repo, enable_watcher=False)
+    app = PyvessyApp(project_root=repo, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -437,12 +437,12 @@ async def test_e2e_outdated_indicator_and_config_opt_out(
         assert "2.31.0 ↑ 2.32.9" in installed_cell
         assert len(pypi_calls) == 1
 
-    # Now disable outdated checks via .pycairn.toml
+    # Now disable outdated checks via .pyvessy.toml
     clear_pypi_cache()
     pypi_calls.clear()
-    (repo / ".pycairn.toml").write_text("check_outdated = false\n", encoding="utf-8")
+    (repo / ".pyvessy.toml").write_text("check_outdated = false\n", encoding="utf-8")
 
-    app2 = PycairnApp(project_root=repo, enable_watcher=False)
+    app2 = PyvessyApp(project_root=repo, enable_watcher=False)
     async with app2.run_test(size=(120, 40)) as pilot:
         await app2.workers.wait_for_complete()
         await pilot.pause()
@@ -464,7 +464,7 @@ async def test_e2e_version_picker_locations_highlight_prereleases_and_esc(
         installed={"pillow": "13.0.0"},
         import_to_dist={"PIL": ["pillow"]},
     )
-    monkeypatch.setattr("pycairn.core.snapshot.probe_environment_packages", lambda _: fake_probe)
+    monkeypatch.setattr("pyvessy.core.snapshot.probe_environment_packages", lambda _: fake_probe)
 
     def fake_urlopen(req: Any, timeout: float = 5.0) -> _FakeHTTPResponse:
         return _FakeHTTPResponse(
@@ -480,7 +480,7 @@ async def test_e2e_version_picker_locations_highlight_prereleases_and_esc(
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
 
-    app = PycairnApp(project_root=repo, enable_watcher=False)
+    app = PyvessyApp(project_root=repo, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -541,9 +541,9 @@ async def test_e2e_python_pin_mismatch_and_shift_p(
             (cwd / ".python-version").write_text(f"{args[2]}\n", encoding="utf-8")
         return CommandResult(command=["uv", *args], returncode=0)
 
-    monkeypatch.setattr("pycairn.core.env_manager.run_uv_command", fake_run_uv)
+    monkeypatch.setattr("pyvessy.core.env_manager.run_uv_command", fake_run_uv)
     monkeypatch.setattr(
-        "pycairn.core.snapshot.list_python_versions",
+        "pyvessy.core.snapshot.list_python_versions",
         lambda only_installed=True: [
             PythonVersionInfo(
                 key="cpython-3.15.3",
@@ -562,11 +562,11 @@ async def test_e2e_python_pin_mismatch_and_shift_p(
         ],
     )
     monkeypatch.setattr(
-        "pycairn.core.snapshot.probe_environment_packages",
+        "pyvessy.core.snapshot.probe_environment_packages",
         lambda _: _make_fake_probe({}, {}),
     )
 
-    app = PycairnApp(project_root=repo, enable_watcher=False)
+    app = PyvessyApp(project_root=repo, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -609,10 +609,10 @@ async def test_e2e_one_key_declare_pyproject_and_requirements(
         installed={"pillow": "13.0.0"},
         import_to_dist={"PIL": ["pillow"]},
     )
-    monkeypatch.setattr("pycairn.core.env_manager.run_uv_command", fake_run_uv)
-    monkeypatch.setattr("pycairn.core.snapshot.probe_environment_packages", lambda _: fake_probe)
+    monkeypatch.setattr("pyvessy.core.env_manager.run_uv_command", fake_run_uv)
+    monkeypatch.setattr("pyvessy.core.snapshot.probe_environment_packages", lambda _: fake_probe)
 
-    app_pyproj = PycairnApp(project_root=pyproj_repo, enable_watcher=False)
+    app_pyproj = PyvessyApp(project_root=pyproj_repo, enable_watcher=False)
     async with app_pyproj.run_test(size=(120, 40)) as pilot:
         await app_pyproj.workers.wait_for_complete()
         await pilot.pause()
@@ -631,7 +631,7 @@ async def test_e2e_one_key_declare_pyproject_and_requirements(
     (req_repo / "app.py").write_text("import PIL\n", encoding="utf-8")
     (req_repo / "requirements.txt").write_text("", encoding="utf-8")
 
-    app_req = PycairnApp(project_root=req_repo, enable_watcher=False)
+    app_req = PyvessyApp(project_root=req_repo, enable_watcher=False)
     async with app_req.run_test(size=(120, 40)) as pilot:
         await app_req.workers.wait_for_complete()
         await pilot.pause()
@@ -660,9 +660,9 @@ async def test_e2e_one_key_ignore_unused_writes_toml(
         installed={"pytest-asyncio": "1.5.0"},
         import_to_dist={"pytest_asyncio": ["pytest-asyncio"]},
     )
-    monkeypatch.setattr("pycairn.core.snapshot.probe_environment_packages", lambda _: fake_probe)
+    monkeypatch.setattr("pyvessy.core.snapshot.probe_environment_packages", lambda _: fake_probe)
 
-    app = PycairnApp(project_root=repo, enable_watcher=False)
+    app = PyvessyApp(project_root=repo, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -693,11 +693,11 @@ async def test_e2e_manifest_sync_modal_detects_manifests_and_closes(
     )
     (repo / "requirements.txt").write_text("requests==2.31.0\n", encoding="utf-8")
     monkeypatch.setattr(
-        "pycairn.core.snapshot.probe_environment_packages",
+        "pyvessy.core.snapshot.probe_environment_packages",
         lambda _: _make_fake_probe({}, {}),
     )
 
-    app = PycairnApp(project_root=repo, enable_watcher=False)
+    app = PyvessyApp(project_root=repo, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -722,7 +722,7 @@ async def test_e2e_manifest_sync_modal_detects_manifests_and_closes(
 async def test_e2e_disk_usage_and_cache_modal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from pycairn.core.env_detector import get_directory_size
+    from pyvessy.core.env_detector import get_directory_size
 
     repo = tmp_path / "disk_repo"
     repo.mkdir()
@@ -730,18 +730,18 @@ async def test_e2e_disk_usage_and_cache_modal(
     create_fake_venv(venv_dir, version="3.12.4", uv=True)
     (venv_dir / "blob.bin").write_bytes(b"x" * (2 * 1024 * 1024))  # 2 MB
 
-    monkeypatch.setattr("pycairn.tui.app.get_directory_size", get_directory_size)
+    monkeypatch.setattr("pyvessy.tui.app.get_directory_size", get_directory_size)
     monkeypatch.setattr(
-        "pycairn.core.snapshot.probe_environment_packages",
+        "pyvessy.core.snapshot.probe_environment_packages",
         lambda _: _make_fake_probe({}, {}),
     )
 
     async def fake_cache_info() -> tuple[Path, int]:
         return tmp_path / "uv-cache", 64 * 1024 * 1024
 
-    monkeypatch.setattr("pycairn.tui.widgets.cache_modal.get_uv_cache_info", fake_cache_info)
+    monkeypatch.setattr("pyvessy.tui.widgets.cache_modal.get_uv_cache_info", fake_cache_info)
 
-    app = PycairnApp(project_root=repo, enable_watcher=False)
+    app = PyvessyApp(project_root=repo, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -790,7 +790,7 @@ async def test_e2e_multi_tool_conda_poetry_detection_and_delete_guard(
 
     monkeypatch.setenv("CONDA_PREFIX", str(ext_conda))
     monkeypatch.setenv("CONDA_DEFAULT_ENV", "ml-env")
-    monkeypatch.setattr("pycairn.core.env_detector.shutil.which", lambda name: "poetry" if name == "poetry" else None)
+    monkeypatch.setattr("pyvessy.core.env_detector.shutil.which", lambda name: "poetry" if name == "poetry" else None)
 
     real_run = subprocess.run
 
@@ -801,7 +801,7 @@ async def test_e2e_multi_tool_conda_poetry_detection_and_delete_guard(
             return subprocess.CompletedProcess(cmd, 0, stdout="3.11.9\n", stderr="")
         return real_run(cmd, *args, **kwargs)
 
-    monkeypatch.setattr("pycairn.core.env_detector.subprocess.run", fake_run)
+    monkeypatch.setattr("pyvessy.core.env_detector.subprocess.run", fake_run)
 
     envs = detect_environments(proj)
     kinds = {e.name: e.kind for e in envs}
@@ -817,9 +817,9 @@ async def test_e2e_multi_tool_conda_poetry_detection_and_delete_guard(
         uv_available=True,
         uv_version="uv 0.11.32",
     )
-    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
-    app = PycairnApp(project_root=proj, enable_watcher=False)
+    app = PyvessyApp(project_root=proj, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -849,9 +849,9 @@ async def test_e2e_header_trims_uv_version(
 ) -> None:
     assert format_uv_version("uv 0.11.32 (abcdef123 2026-12-01)") == "uv 0.11.32"
 
-    monkeypatch.setattr("pycairn.core.python_versions.shutil.which", lambda _: "uv")
+    monkeypatch.setattr("pyvessy.core.python_versions.shutil.which", lambda _: "uv")
     monkeypatch.setattr(
-        "pycairn.core.python_versions.subprocess.run",
+        "pyvessy.core.python_versions.subprocess.run",
         lambda *a, **kw: subprocess.CompletedProcess(
             ["uv", "--version"], 0, stdout="uv 0.11.32 (deadbeef 2026-12-01)\n", stderr=""
         ),
@@ -865,9 +865,9 @@ async def test_e2e_header_trims_uv_version(
         uv_available=avail,
         uv_version=ver,
     )
-    monkeypatch.setattr("pycairn.tui.app.build_snapshot", lambda **kwargs: snapshot)
+    monkeypatch.setattr("pyvessy.tui.app.build_snapshot", lambda **kwargs: snapshot)
 
-    app = PycairnApp(project_root=tmp_path, enable_watcher=False)
+    app = PyvessyApp(project_root=tmp_path, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await app.workers.wait_for_complete()
         await pilot.pause()
@@ -879,7 +879,7 @@ async def test_e2e_header_trims_uv_version(
 
 @pytest.mark.asyncio
 async def test_e2e_help_modal_lists_all_new_bindings(sample_project: Path) -> None:
-    app = PycairnApp(project_root=sample_project, enable_watcher=False)
+    app = PyvessyApp(project_root=sample_project, enable_watcher=False)
     async with app.run_test(size=(120, 40)) as pilot:
         await pilot.pause()
         await pilot.press("question_mark")

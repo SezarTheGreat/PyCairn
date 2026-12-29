@@ -9,8 +9,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from pycairn.core.download_manager import DownloadManager, TaskMode, TaskStatus
-from pycairn.core.pypi_index import select_best_artifact
+from pyvessy.core.download_manager import DownloadManager, TaskMode, TaskStatus
+from pyvessy.core.pypi_index import select_best_artifact
 
 
 def test_select_best_artifact_priority() -> None:

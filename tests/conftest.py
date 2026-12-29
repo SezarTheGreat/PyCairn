@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for pycairn tests."""
+"""Shared pytest fixtures for pyvessy tests."""
 
 from __future__ import annotations
 
@@ -28,8 +28,8 @@ def create_fake_venv(venv_dir: Path, version: str = "3.12.4", uv: bool = True) -
 @pytest.fixture(autouse=True)
 def _disable_live_outdated_check(monkeypatch: pytest.MonkeyPatch) -> None:
     """Prevent TUI tests from making real PyPI requests or slow disk scans."""
-    monkeypatch.setattr("pycairn.tui.app.check_outdated_packages", lambda pkgs, **kw: {})
-    monkeypatch.setattr("pycairn.tui.app.get_directory_size", lambda path: 0)
+    monkeypatch.setattr("pyvessy.tui.app.check_outdated_packages", lambda pkgs, **kw: {})
+    monkeypatch.setattr("pyvessy.tui.app.get_directory_size", lambda path: 0)
 
 
 @pytest.fixture

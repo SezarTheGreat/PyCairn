@@ -1,4 +1,4 @@
-"""Tests for pycairn.core.vuln_auditor."""
+"""Tests for pyvessy.core.vuln_auditor."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import io
 import json
 import urllib.error
 
-from pycairn.core.vuln_auditor import (
+from pyvessy.core.vuln_auditor import (
     OSV_QUERYBATCH_URL,
     audit_installed_packages,
     clear_vuln_cache,
