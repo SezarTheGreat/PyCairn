@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pycairn"
 version = "0.1.0"
-description = "A lazygit-style interactive TUI & CLI dashboard for Python virtual environments and dependencies."
+description = "An interactive TUI & CLI dashboard for Python virtual environments and dependencies."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
