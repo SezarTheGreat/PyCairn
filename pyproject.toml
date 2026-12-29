@@ -7,6 +7,8 @@ name = "pyvessy"
 version = "0.1.0"
 description = "An interactive TUI & CLI dashboard for Python virtual environments and dependencies."
 readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "SezarTheGreat", email = "jyotishmanjbbarman@gmail.com" }]
 requires-python = ">=3.11"
 dependencies = [
     "httpx>=0.27.0",
@@ -26,6 +28,10 @@ dev = [
 [project.scripts]
 pyvessy = "pyvessy.cli:app"
 pyc = "pyvessy.cli:app"
+
+[project.urls]
+Repository = "https://github.com/SezarTheGreat/pyvessy"
+Issues = "https://github.com/SezarTheGreat/pyvessy/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pyvessy"]
