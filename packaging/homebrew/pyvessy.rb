@@ -24,8 +24,8 @@ class Pyvessy < Formula
 
   def install
     libexec.install Dir["*"]
-    bin.install_symlink libexec/"pyvessy"
-    bin.install_symlink libexec/"pyvessy" => "pvs"
+    bin.install_symlink libexec/"pyvessy.bin" => "pyvessy"
+    bin.install_symlink libexec/"pyvessy.bin" => "pvs"
   end
 
   test do

@@ -42,7 +42,9 @@ def sha256_file(path: Path) -> str:
 
 def build_nuitka(target: str, output_dir: Path) -> Path:
     is_windows = target.startswith("windows-")
-    exe_name = "pyvessy.exe" if is_windows else "pyvessy"
+    # On POSIX, the executable cannot share the name `pyvessy` with the
+    # `pyvessy/` package data directory containing `tui/styles.tcss`.
+    exe_name = "pyvessy.exe" if is_windows else "pyvessy.bin"
 
     cmd = [
         sys.executable,
@@ -54,7 +56,6 @@ def build_nuitka(target: str, output_dir: Path) -> Path:
         "--include-package=pyvessy",
         "--include-data-files=src/pyvessy/tui/styles.tcss=pyvessy/tui/styles.tcss",
         "--include-package-data=textual",
-        "--include-package-data=certifi",
         "--include-package=rich._unicode_data",
         "--assume-yes-for-downloads",
     ]

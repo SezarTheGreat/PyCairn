@@ -22,13 +22,13 @@ jobs:
             exe: pyvessy.exe
           - os: ubuntu-latest
             target: linux-x86_64
-            exe: pyvessy
-          - os: macos-14
+            exe: pyvessy.bin
+          - os: macos-latest
             target: macos-arm64
-            exe: pyvessy
+            exe: pyvessy.bin
           - os: macos-15-intel
             target: macos-x86_64
-            exe: pyvessy
+            exe: pyvessy.bin
 
     steps:
       - uses: actions/checkout@v4
@@ -231,8 +231,8 @@ jobs:
 
             def install
               libexec.install Dir["*"]
-              bin.install_symlink libexec/"pyvessy"
-              bin.install_symlink libexec/"pyvessy" => "pvs"
+              bin.install_symlink libexec/"pyvessy.bin" => "pyvessy"
+              bin.install_symlink libexec/"pyvessy.bin" => "pvs"
             end
 
             test do
