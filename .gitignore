@@ -25,3 +25,8 @@ htmlcov/
 .DS_Store
 Thumbs.db
 /.env
+
+# Nuitka build artifacts
+*.build/
+*.dist/
+*.onefile-build/

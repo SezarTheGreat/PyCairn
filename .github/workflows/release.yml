@@ -1,0 +1,260 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x86_64
+            exe: pyvessy.exe
+          - os: ubuntu-latest
+            target: linux-x86_64
+            exe: pyvessy
+          - os: macos-14
+            target: macos-arm64
+            exe: pyvessy
+          - os: macos-15-intel
+            target: macos-x86_64
+            exe: pyvessy
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y patchelf ccache
+
+      - name: Install system build dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ccache
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies (including Nuitka build extra)
+        run: uv sync --frozen --python 3.12 --extra build
+
+      - name: Build standalone binary with Nuitka
+        run: uv run --python 3.12 python scripts/build_nuitka.py --target ${{ matrix.target }}
+
+      - name: Smoke test binary
+        shell: bash
+        run: |
+          BIN="build/nuitka/__main__.dist/${{ matrix.exe }}"
+          "$BIN" --version
+          "$BIN" inspect --json > /dev/null
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pyvessy-${{ matrix.target }}
+          path: dist/binaries/*
+          if-no-files-found: error
+
+  publish-pypi:
+    name: Publish to PyPI
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Publish to PyPI (Trusted Publishing)
+        run: uv publish
+
+  release:
+    name: Create GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download all binary artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Combine SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          cat *.sha256 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-assets/*.zip
+            release-assets/*.tar.gz
+            release-assets/SHA256SUMS.txt
+          generate_release_notes: true
+
+  update-scoop:
+    name: Update Scoop bucket
+    if: startsWith(github.ref, 'refs/tags/v') && env.HAS_TOKEN == 'true'
+    needs: [release]
+    runs-on: ubuntu-latest
+    env:
+      HAS_TOKEN: ${{ secrets.TAP_PUSH_TOKEN != '' }}
+
+    steps:
+      - name: Download Windows checksum
+        uses: actions/download-artifact@v4
+        with:
+          name: pyvessy-windows-x86_64
+          path: artifacts
+
+      - name: Checkout scoop-bucket
+        uses: actions/checkout@v4
+        with:
+          repository: SezarTheGreat/scoop-bucket
+          token: ${{ secrets.TAP_PUSH_TOKEN }}
+          path: scoop-bucket
+
+      - name: Update bucket/pyvessy.json
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          HASH=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-windows-x86_64.zip.sha256)
+          python3 - <<PY
+          import json
+          from pathlib import Path
+
+          p = Path("scoop-bucket/bucket/pyvessy.json")
+          data = json.loads(p.read_text(encoding="utf-8"))
+          data["version"] = "${VERSION}"
+          data["architecture"]["64bit"]["url"] = (
+              "https://github.com/SezarTheGreat/pyvessy/releases/download/"
+              "v${VERSION}/pyvessy-${VERSION}-windows-x86_64.zip"
+          )
+          data["architecture"]["64bit"]["hash"] = "${HASH}"
+          p.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
+          PY
+
+      - name: Commit and push Scoop manifest
+        working-directory: scoop-bucket
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/pyvessy.json
+          git diff --cached --quiet || (git commit -m "pyvessy ${GITHUB_REF_NAME#v}" && git push)
+
+  update-homebrew:
+    name: Update Homebrew tap
+    if: startsWith(github.ref, 'refs/tags/v') && env.HAS_TOKEN == 'true'
+    needs: [release]
+    runs-on: ubuntu-latest
+    env:
+      HAS_TOKEN: ${{ secrets.TAP_PUSH_TOKEN != '' }}
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Checkout homebrew-tap
+        uses: actions/checkout@v4
+        with:
+          repository: SezarTheGreat/homebrew-tap
+          token: ${{ secrets.TAP_PUSH_TOKEN }}
+          path: homebrew-tap
+
+      - name: Update Formula/pyvessy.rb
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          MAC_ARM=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-macos-arm64.tar.gz.sha256)
+          MAC_X64=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-macos-x86_64.tar.gz.sha256)
+          LINUX_X64=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-linux-x86_64.tar.gz.sha256)
+          cat > homebrew-tap/Formula/pyvessy.rb <<RUBY
+          class Pyvessy < Formula
+            desc "Interactive TUI & CLI dashboard for Python virtual environments and dependencies"
+            homepage "https://github.com/SezarTheGreat/pyvessy"
+            version "${VERSION}"
+            license "MIT"
+
+            on_macos do
+              on_arm do
+                url "https://github.com/SezarTheGreat/pyvessy/releases/download/v#{version}/pyvessy-#{version}-macos-arm64.tar.gz"
+                sha256 "${MAC_ARM}"
+              end
+              on_intel do
+                url "https://github.com/SezarTheGreat/pyvessy/releases/download/v#{version}/pyvessy-#{version}-macos-x86_64.tar.gz"
+                sha256 "${MAC_X64}"
+              end
+            end
+
+            on_linux do
+              on_intel do
+                url "https://github.com/SezarTheGreat/pyvessy/releases/download/v#{version}/pyvessy-#{version}-linux-x86_64.tar.gz"
+                sha256 "${LINUX_X64}"
+              end
+            end
+
+            def install
+              libexec.install Dir["*"]
+              bin.install_symlink libexec/"pyvessy"
+              bin.install_symlink libexec/"pyvessy" => "pvs"
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{bin}/pyvessy --version")
+            end
+          end
+          RUBY
+
+      - name: Commit and push Homebrew formula
+        working-directory: homebrew-tap
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/pyvessy.rb
+          git diff --cached --quiet || (git commit -m "pyvessy ${GITHUB_REF_NAME#v}" && git push)
+
+  update-winget:
+    name: Update Winget package
+    if: startsWith(github.ref, 'refs/tags/v') && env.HAS_TOKEN == 'true'
+    needs: [release]
+    runs-on: windows-latest
+    env:
+      HAS_TOKEN: ${{ secrets.WINGET_TOKEN != '' }}
+
+    steps:
+      - name: Submit update PR to microsoft/winget-pkgs
+        uses: vedantmgoyal9/winget-releaser@main
+        with:
+          identifier: SezarTheGreat.PyVessy
+          version: ${{ github.ref_name }}
+          installers-regex: 'windows-x86_64\.zip$'
+          token: ${{ secrets.WINGET_TOKEN }}

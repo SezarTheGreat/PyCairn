@@ -32,7 +32,7 @@
   </a>
 </p>
 
-**PyVessy** (`pyvessy` / `pyc`) is a `lazygit`-style interactive TUI and CLI dashboard for Python virtual environments, live AST dependency tracking, PyPI package browsing, security auditing, and global Python version management—powered by `uv` and Textual.
+**PyVessy** (`pyvessy` / `pvs`) is a `lazygit`-style interactive TUI and CLI dashboard for Python virtual environments, live AST dependency tracking, PyPI package browsing, security auditing, and global Python version management—powered by `uv` and Textual.
 
 <p align="center">
   <img src="docs/assets/demo.svg" alt="PyVessy TUI Preview" width="880" />
@@ -62,7 +62,34 @@
 
 ### Install
 
-Install globally as an isolated CLI tool with `uv`:
+**Homebrew (macOS & Linux):**
+
+```bash
+brew install SezarTheGreat/tap/pyvessy
+```
+
+**Scoop (Windows):**
+
+```powershell
+scoop bucket add pyvessy https://github.com/SezarTheGreat/scoop-bucket
+scoop install pyvessy
+```
+
+**Winget (Windows):**
+
+```powershell
+winget install SezarTheGreat.PyVessy
+```
+
+**PyPI (`uv` / `pip`):**
+
+```bash
+uv tool install pyvessy
+# or
+pip install pyvessy
+```
+
+**From source with `uv`:**
 
 ```bash
 # Directly from GitHub
@@ -76,7 +103,7 @@ uv tool install -e .
 
 ### Launch
 
-Both `pyvessy` and the short alias `pyc` launch the interactive TUI:
+Both `pyvessy` and the short alias `pvs` launch the interactive TUI:
 
 ```bash
 # Open in the current directory
