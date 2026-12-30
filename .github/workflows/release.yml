@@ -122,7 +122,7 @@ jobs:
 
   update-scoop:
     name: Update Scoop bucket
-    if: startsWith(github.ref, 'refs/tags/v') && env.HAS_TOKEN == 'true'
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [release]
     runs-on: ubuntu-latest
     env:
@@ -130,12 +130,14 @@ jobs:
 
     steps:
       - name: Download Windows checksum
+        if: env.HAS_TOKEN == 'true'
         uses: actions/download-artifact@v4
         with:
           name: pyvessy-windows-x86_64
           path: artifacts
 
       - name: Checkout scoop-bucket
+        if: env.HAS_TOKEN == 'true'
         uses: actions/checkout@v4
         with:
           repository: SezarTheGreat/scoop-bucket
@@ -143,6 +145,7 @@ jobs:
           path: scoop-bucket
 
       - name: Update bucket/pyvessy.json
+        if: env.HAS_TOKEN == 'true'
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           HASH=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-windows-x86_64.zip.sha256)
@@ -162,6 +165,7 @@ jobs:
           PY
 
       - name: Commit and push Scoop manifest
+        if: env.HAS_TOKEN == 'true'
         working-directory: scoop-bucket
         run: |
           git config user.name "github-actions[bot]"
@@ -171,7 +175,7 @@ jobs:
 
   update-homebrew:
     name: Update Homebrew tap
-    if: startsWith(github.ref, 'refs/tags/v') && env.HAS_TOKEN == 'true'
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [release]
     runs-on: ubuntu-latest
     env:
@@ -179,12 +183,14 @@ jobs:
 
     steps:
       - name: Download release artifacts
+        if: env.HAS_TOKEN == 'true'
         uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
       - name: Checkout homebrew-tap
+        if: env.HAS_TOKEN == 'true'
         uses: actions/checkout@v4
         with:
           repository: SezarTheGreat/homebrew-tap
@@ -192,7 +198,7 @@ jobs:
           path: homebrew-tap
 
       - name: Update Formula/pyvessy.rb
-        run: |
+        if: env.HAS_TOKEN == 'true'
           VERSION="${GITHUB_REF_NAME#v}"
           MAC_ARM=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-macos-arm64.tar.gz.sha256)
           MAC_X64=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-macos-x86_64.tar.gz.sha256)
@@ -235,6 +241,7 @@ jobs:
           RUBY
 
       - name: Commit and push Homebrew formula
+        if: env.HAS_TOKEN == 'true'
         working-directory: homebrew-tap
         run: |
           git config user.name "github-actions[bot]"
@@ -244,7 +251,7 @@ jobs:
 
   update-winget:
     name: Update Winget package
-    if: startsWith(github.ref, 'refs/tags/v') && env.HAS_TOKEN == 'true'
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [release]
     runs-on: windows-latest
     env:
@@ -252,6 +259,7 @@ jobs:
 
     steps:
       - name: Submit update PR to microsoft/winget-pkgs
+        if: env.HAS_TOKEN == 'true'
         uses: vedantmgoyal9/winget-releaser@main
         with:
           identifier: SezarTheGreat.PyVessy
