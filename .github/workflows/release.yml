@@ -199,6 +199,7 @@ jobs:
 
       - name: Update Formula/pyvessy.rb
         if: env.HAS_TOKEN == 'true'
+        run: |
           VERSION="${GITHUB_REF_NAME#v}"
           MAC_ARM=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-macos-arm64.tar.gz.sha256)
           MAC_X64=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-macos-x86_64.tar.gz.sha256)
