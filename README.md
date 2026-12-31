@@ -3,14 +3,14 @@
 </div>
 
 <p align="center">
+  <a href="https://github.com/SezarTheGreat/pyvessy/releases/latest">
+    <img alt="GitHub release" src="https://shieldcn.dev/github/release/SezarTheGreat/pyvessy.svg?variant=secondary&size=xs" />
+  </a>
+  <a href="https://pypi.org/project/pyvessy/">
+    <img alt="PyPI version" src="https://shieldcn.dev/pypi/pyvessy.svg?variant=secondary&size=xs" />
+  </a>
   <a href="https://www.python.org/">
     <img alt="Python >=3.11" src="https://shieldcn.dev/badge/python-%3E%3D3.11-3776ab.svg?variant=secondary&size=xs&logo=python" />
-  </a>
-  <a href="https://docs.astral.sh/uv/">
-    <img alt="Powered by uv" src="https://shieldcn.dev/badge/powered%20by-uv-261230.svg?variant=secondary&size=xs&logo=uv" />
-  </a>
-  <a href="https://textual.textualize.io/">
-    <img alt="Built with Textual" src="https://shieldcn.dev/badge/TUI-Textual-7c3aed.svg?variant=secondary&size=xs" />
   </a>
   <a href="https://github.com/SezarTheGreat/PyVessy/stargazers">
     <img alt="GitHub stars" src="https://shieldcn.dev/github/stars/SezarTheGreat/PyVessy.svg?variant=secondary&size=xs" />
