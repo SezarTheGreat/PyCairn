@@ -9,10 +9,6 @@ class Pyvessy < Formula
       url "https://github.com/SezarTheGreat/pyvessy/releases/download/v#{version}/pyvessy-#{version}-macos-arm64.tar.gz"
       sha256 "REPLACE_WITH_SHA256_MACOS_ARM64"
     end
-    on_intel do
-      url "https://github.com/SezarTheGreat/pyvessy/releases/download/v#{version}/pyvessy-#{version}-macos-x86_64.tar.gz"
-      sha256 "REPLACE_WITH_SHA256_MACOS_X86_64"
-    end
   end
 
   on_linux do

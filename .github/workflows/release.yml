@@ -13,6 +13,7 @@ jobs:
   build:
     name: Build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -25,9 +26,6 @@ jobs:
             exe: pyvessy.bin
           - os: macos-latest
             target: macos-arm64
-            exe: pyvessy.bin
-          - os: macos-15-intel
-            target: macos-x86_64
             exe: pyvessy.bin
 
     steps:
@@ -202,7 +200,6 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           MAC_ARM=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-macos-arm64.tar.gz.sha256)
-          MAC_X64=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-macos-x86_64.tar.gz.sha256)
           LINUX_X64=$(awk '{print $1}' artifacts/pyvessy-${VERSION}-linux-x86_64.tar.gz.sha256)
           cat > homebrew-tap/Formula/pyvessy.rb <<RUBY
           class Pyvessy < Formula
@@ -215,10 +212,6 @@ jobs:
               on_arm do
                 url "https://github.com/SezarTheGreat/pyvessy/releases/download/v#{version}/pyvessy-#{version}-macos-arm64.tar.gz"
                 sha256 "${MAC_ARM}"
-              end
-              on_intel do
-                url "https://github.com/SezarTheGreat/pyvessy/releases/download/v#{version}/pyvessy-#{version}-macos-x86_64.tar.gz"
-                sha256 "${MAC_X64}"
               end
             end
 
