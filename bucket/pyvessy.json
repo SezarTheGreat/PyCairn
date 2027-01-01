@@ -1,17 +1,20 @@
 {
-    "version": "0.1.3",
+    "version": "0.1.4",
     "description": "An interactive TUI & CLI dashboard for Python virtual environments and dependencies.",
     "homepage": "https://github.com/SezarTheGreat/pyvessy",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/SezarTheGreat/pyvessy/releases/download/v0.1.3/pyvessy-0.1.3-windows-x86_64.zip",
-            "hash": "759afa3ae92f43a8cd6f8bccacddc86409b3c862def2d653ec22662ce8db18ba"
+            "url": "https://github.com/SezarTheGreat/pyvessy/releases/download/v0.1.4/pyvessy-0.1.4-windows-x86_64.zip",
+            "hash": "39ccb1d3f68e28e3c3810a939454c5ba8c4429aca83670a295cc1ae124855fa3"
         }
     },
     "bin": [
         "pyvessy.exe",
-        ["pyvessy.exe", "pvs"]
+        [
+            "pyvessy.exe",
+            "pvs"
+        ]
     ],
     "checkver": "github",
     "autoupdate": {

@@ -1,20 +1,20 @@
 class Pyvessy < Formula
   desc "Interactive TUI & CLI dashboard for Python virtual environments and dependencies"
   homepage "https://github.com/SezarTheGreat/pyvessy"
-  version "0.1.3"
+  version "0.1.4"
   license "MIT"
 
   on_macos do
     on_arm do
       url "https://github.com/SezarTheGreat/pyvessy/releases/download/v#{version}/pyvessy-#{version}-macos-arm64.tar.gz"
-      sha256 "282ae0d9089f4971173047d252477934107a5bd63047d6e51cbae95061736fad"
+      sha256 "608101117e5de7091f9ec31617ff997a43d3de82a5adb753c369b8cf5abdd4ff"
     end
   end
 
   on_linux do
     on_intel do
       url "https://github.com/SezarTheGreat/pyvessy/releases/download/v#{version}/pyvessy-#{version}-linux-x86_64.tar.gz"
-      sha256 "437d3cac0e87d9cb35ea2ea9e713efba5782eccbe499f2c5c1bdc61ebbddfa62"
+      sha256 "ac255cacec2d74850c379cdcdba690243822ae41e8ecc486feeedda9a4b2e4a6"
     end
   end
 
