@@ -53,16 +53,17 @@
 
 ### Install
 
-**Homebrew (macOS & Linux):**
+**Homebrew (macOS Apple Silicon & Linux x86_64):**
 
 ```bash
-brew install SezarTheGreat/tap/pyvessy
+brew tap SezarTheGreat/pyvessy https://github.com/SezarTheGreat/pyvessy
+brew install pyvessy
 ```
 
 **Scoop (Windows):**
 
 ```powershell
-scoop bucket add pyvessy https://github.com/SezarTheGreat/scoop-bucket
+scoop bucket add pyvessy https://github.com/SezarTheGreat/pyvessy
 scoop install pyvessy
 ```
 
@@ -79,6 +80,13 @@ uv tool install pyvessy
 # or
 pip install pyvessy
 ```
+
+**Standalone Binaries (`v0.1.3` — no Python required):**
+
+Download from [GitHub Releases](https://github.com/SezarTheGreat/pyvessy/releases/tag/v0.1.3):
+- Windows (`x86_64`): `pyvessy-0.1.3-windows-x86_64.zip`
+- Linux (`x86_64`): `pyvessy-0.1.3-linux-x86_64.tar.gz`
+- macOS (`arm64`): `pyvessy-0.1.3-macos-arm64.tar.gz`
 
 **From source with `uv`:**
 
